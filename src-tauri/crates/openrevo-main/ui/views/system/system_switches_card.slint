@@ -64,6 +64,7 @@ export component SystemSwitchesCard inherits Rectangle {
     callback change_locale(string);
     callback open_locales_dir();
     callback export_i18n_template();
+    callback refresh_locales();
 
     border-radius: 8px;
     background: AppTheme.surface_card;
@@ -164,6 +165,26 @@ export component SystemSwitchesCard inherits Rectangle {
                                 color: AppTheme.text_secondary;
                                 vertical-alignment: center;
                             }
+                        }
+                    }
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 5px;
+                        background: t_loc_ref.has-hover ? AppTheme.surface_card_hover : AppTheme.surface_pill;
+                        border-width: 1px;
+                        border-color: AppTheme.border_subtle;
+                        t_loc_ref := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.refresh_locales(); }
+                        }
+                        Image {
+                            source: @image-url("../../assets/icons/refresh-cw.svg");
+                            width: 12px;
+                            height: 12px;
+                            colorize: AppTheme.text_secondary;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
                         }
                     }
                 }

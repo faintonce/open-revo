@@ -68,6 +68,10 @@ pub fn handle(action: &str, val: &serde_json::Value, _app: Option<&AppHandle>) -
             }
             true
         }
+        "refresh_locales" => {
+            super::super::sync::sync_slint_i18n_tokens(None);
+            true
+        }
         "window_moved" => {
             if let Some(hwnd) = val.get("hwnd").and_then(|v| v.as_i64()) {
                 if hwnd != 0 {

@@ -398,6 +398,7 @@ export component MainWindow inherits Window {
     callback change_locale(string);
     callback open_locales_dir();
     callback export_i18n_template();
+    callback refresh_locales();
 
     in-out property <UserDataDirInfo> data_dir_info: {
         path: "C:\\Users\\AppData\\Roaming\\OpenRevo",
@@ -1326,6 +1327,7 @@ export component MainWindow inherits Window {
         change_locale(c) => { root.change_locale(c); }
         open_locales_dir => { root.open_locales_dir(); }
         export_i18n_template => { root.export_i18n_template(); }
+        refresh_locales => { root.refresh_locales(); }
 
         data_dir_info: root.data_dir_info;
         show_clear_confirm <=> root.show_clear_confirm;

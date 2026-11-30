@@ -57,6 +57,10 @@ pub fn register(
         ipc::send_action_to_host("export_i18n_template", serde_json::json!({}));
     });
 
+    window.on_refresh_locales(move || {
+        ipc::send_action_to_host("refresh_locales", serde_json::json!({}));
+    });
+
     window.on_open_user_data_dir(move || {
         ipc::send_action_to_host("open_user_data_dir", serde_json::json!({}));
     });

@@ -42,6 +42,7 @@ export component DashboardSystemView inherits Rectangle {
     callback change_locale(string);
     callback open_locales_dir();
     callback export_i18n_template();
+    callback refresh_locales();
 
     // 6. User Data Directory
     in-out property <UserDataDirInfo> data_dir_info: {
@@ -119,6 +120,7 @@ export component DashboardSystemView inherits Rectangle {
             change_locale(c) => { root.change_locale(c); }
             open_locales_dir => { root.open_locales_dir(); }
             export_i18n_template => { root.export_i18n_template(); }
+            refresh_locales => { root.refresh_locales(); }
 
             data_dir_info: root.data_dir_info;
             open_user_data_dir => { root.open_user_data_dir(); }

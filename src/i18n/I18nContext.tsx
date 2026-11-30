@@ -23,6 +23,7 @@ interface I18nContextValue {
   setLocale: (code: string) => Promise<void>;
   openLocalesDir: () => Promise<void>;
   exportTemplate: () => Promise<void>;
+  refreshLocales: () => Promise<void>;
 }
 
 const DEFAULT_LOCALES: LocaleMetaOption[] = [
@@ -89,6 +90,7 @@ const I18nContext = createContext<I18nContextValue>({
   setLocale: async () => {},
   openLocalesDir: async () => {},
   exportTemplate: async () => {},
+  refreshLocales: async () => {},
 });
 
 function applyFontPriority(bundle: any) {
@@ -183,6 +185,15 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [bundle.system.template_exported]);
 
+  const refreshLocales = useCallback(async () => {
+    try {
+      const res = await invoke<any>('get_i18n_state');
+      applyPayload(res);
+    } catch (e) {
+      console.error('Failed to refresh locales:', e);
+    }
+  }, [applyPayload]);
+
   return (
     <I18nContext.Provider
       value={{
@@ -194,6 +205,7 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setLocale,
         openLocalesDir,
         exportTemplate,
+        refreshLocales,
       }}
     >
       {children}

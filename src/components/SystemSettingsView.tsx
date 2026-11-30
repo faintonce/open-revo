@@ -473,7 +473,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     }
   };
 
-  const { locale, availableLocales, i18n, localeFeedback, setLocale, openLocalesDir, exportTemplate } = useI18n();
+  const { locale, availableLocales, i18n, localeFeedback, setLocale, openLocalesDir, exportTemplate, refreshLocales } = useI18n();
   const [restoringPowerPlan, setRestoringPowerPlan] = useState(false);
   const [showRestorePlanConfirm, setShowRestorePlanConfirm] = useState(false);
   const [restorePlanMsg, setRestorePlanMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -526,6 +526,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               </button>
               <button type="button" onClick={exportTemplate} className="toggle-btn">
                 {i18n.system.export_template}
+              </button>
+              <button type="button" onClick={refreshLocales} className="toggle-btn" title={trText('刷新语言列表')}>
+                <RefreshCw className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
