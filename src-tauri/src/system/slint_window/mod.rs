@@ -79,12 +79,9 @@ pub fn ensure_slint_main_process(app: Option<&AppHandle>) {
                         gpu_caps.supports_igpu_only
                     };
                     let is_intel = gpu_caps.platform != "amd";
-                    let is_thin_and_light = crate::commands::power_cmd::is_thin_and_light_or_pure_igpu();
-                    let effective_gpu_mode = if is_thin_and_light {
-                        "igpu"
-                    } else {
-                        &cfg.gpu_mode
-                    };
+                    let mut cfg_for_gpu = cfg.clone();
+                    let (effective_gpu_mode, is_thin_and_light) =
+                        crate::commands::tuning_cmd::resolve_current_gpu_mode(&mut cfg_for_gpu);
                     let line = format!("{}\n", serde_json::json!({
                         "action": "sync_state",
                         "app_version": format!("v{}", env!("CARGO_PKG_VERSION")),
