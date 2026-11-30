@@ -190,6 +190,7 @@ pub fn ensure_slint_main_process(app: Option<&AppHandle>) {
                             if let Ok(mut g) = SLINT_STDIN.lock() {
                                 *g = None;
                             }
+                            crate::system::telemetry::set_main_window_visible(false);
                             crate::system::process::trim_process_working_set();
                         })
                         .ok();
@@ -270,6 +271,14 @@ pub fn shutdown_slint_process() {
         drop(stdin);
         crate::log_info!("SLINT_MAIN", "Slint companion process cleanly shut down.");
     }
+}
+
+pub fn is_slint_running() -> bool {
+    let lock = match SLINT_STDIN.lock() {
+        Ok(l) => l,
+        Err(p) => p.into_inner(),
+    };
+    lock.is_some()
 }
 
 pub fn toggle_slint_window() {

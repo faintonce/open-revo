@@ -65,8 +65,25 @@ where
     f(guard.as_mut().unwrap())
 }
 
+fn register_slint_widget_telemetry(id: &str) {
+    let p_dir = crate::commands::system_cmd::find_plugin_dir(id);
+    let m_path = p_dir.join("manifest.json");
+    if let Ok(content) = std::fs::read_to_string(&m_path) {
+        if let Ok(manifest) = serde_json::from_str::<crate::commands::system_cmd::RawPluginManifest>(&content) {
+            if let Some(telemetry_cfg) = manifest.telemetry {
+                if telemetry_cfg.enabled {
+                    crate::system::telemetry::register_consumer(id, &telemetry_cfg.sensors);
+                }
+                return;
+            }
+        }
+    }
+    crate::system::telemetry::register_consumer(id, &["cpu_temp".into(), "cpu_fan_rpm".into()]);
+}
+
 pub fn launch_slint_widget(id: &str) -> Result<(), String> {
     crate::log_info!("PLUGINS", "launch_slint_widget requested for '{}'", id);
+    register_slint_widget_telemetry(id);
     let current_exe = std::env::current_exe().unwrap_or_else(|_| "open-revo.exe".into());
     let mut cmd = std::process::Command::new(current_exe);
     cmd.args(&["--slint-widget", id]);
@@ -101,6 +118,7 @@ pub fn launch_slint_widget(id: &str) -> Result<(), String> {
                                 }
                             }
                         }
+                        crate::system::telemetry::unregister_consumer(&plugin_id);
                     })
                     .ok();
             }
@@ -115,6 +133,7 @@ pub fn launch_slint_widget(id: &str) -> Result<(), String> {
             Ok(())
         }
         Err(e) => {
+            crate::system::telemetry::unregister_consumer(id);
             let err_msg = format!("Failed to spawn Slint widget child for '{}': {:?}", id, e);
             crate::log_error!("PLUGINS", "{}", err_msg);
             Err(err_msg)
@@ -124,6 +143,7 @@ pub fn launch_slint_widget(id: &str) -> Result<(), String> {
 
 pub fn close_slint_widget(id: &str) {
     crate::log_info!("PLUGINS", "close_slint_widget requested for '{}'", id);
+    crate::system::telemetry::unregister_consumer(id);
     ACTIVE_SLINT_WIDGET_STDIN.lock().remove(id);
     with_active_slint_widgets(|widgets| {
         if let Some(mut child) = widgets.remove(id) {
@@ -139,6 +159,7 @@ pub fn terminate_all_slint_processes() {
     hide_slint_embedded();
     with_active_slint_widgets(|widgets| {
         for (id, mut child) in widgets.drain() {
+            crate::system::telemetry::unregister_consumer(&id);
             let _ = child.kill();
             let _ = child.wait();
             crate::log_info!("PLUGINS", "Killed Slint widget process for '{}'", id);
@@ -161,6 +182,7 @@ pub fn broadcast_telemetry_to_slint_widgets(state: &crate::commands::system_cmd:
     map.retain(|pid, stdin| {
         if let Err(e) = stdin.write_all(bytes).and_then(|_| stdin.flush()) {
             crate::log_warn!("PLUGINS", "Failed to send telemetry to Slint widget '{}': {:?}", pid, e);
+            crate::system::telemetry::unregister_consumer(pid);
             false
         } else {
             true

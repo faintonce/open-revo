@@ -91,7 +91,6 @@ pub fn is_telemetry_active() -> bool {
     MAIN_WINDOW_VISIBLE.load(Ordering::Relaxed)
         || ACTIVE_SUBSCRIBERS.load(Ordering::Relaxed) > 0
         || crate::system::watcher_hub::has_active_telemetry_watchers()
-        || !crate::system::config::load_config().use_classic_webview
 }
 
 /// Determine whether NVIDIA dGPU queries (NVAPI) should be executed
@@ -129,6 +128,7 @@ pub fn start_telemetry_loop(
         .name("openrevo-telemetry-heartbeat".to_string())
         .spawn(move || {
             crate::log_info!("TELEMETRY", "Adaptive dynamic telemetry heartbeat loop initialized.");
+            let mut was_active = false;
             loop {
                 // State 0: System reboot in progress -> Complete freeze to release bus
                 if REBOOT_FREEZE.load(Ordering::Relaxed) {
@@ -143,6 +143,7 @@ pub fn start_telemetry_loop(
                 }
 
                 if is_telemetry_active() {
+                    was_active = true;
                     // State 1: Active Pulse (1.5s interval)
                     let query_gpu = should_query_gpu();
                     let state = collect_hardware_state(&ec_bridge, &gpu_bridge, query_gpu);
@@ -154,11 +155,17 @@ pub fn start_telemetry_loop(
                             crate::system::native_wry::broadcast_event("hardware-state-updated", &v);
                         }
                         crate::system::watcher_hub::evaluate_telemetry_watchers(&state);
-                        crate::system::slint_window::sync_slint_telemetry(&state);
+                        if crate::system::slint_window::is_slint_running() {
+                            crate::system::slint_window::sync_slint_telemetry(&state);
+                        }
                         crate::system::slint_window::actions::plugins::broadcast_telemetry_to_slint_widgets(&state);
                     }
                     std::thread::sleep(Duration::from_millis(1500));
                 } else {
+                    if was_active {
+                        was_active = false;
+                        crate::system::process::trim_process_working_set();
+                    }
                     // State 2: Standby Low Power (20s slow heartbeat, zero events emitted)
                     std::thread::sleep(Duration::from_secs(20));
                 }

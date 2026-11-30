@@ -494,6 +494,7 @@ fn run_slint_pure_daemon() {
     if cli_visible || cfg.launch_visible {
         crate::system::slint_window::show_slint_window();
     } else {
+        crate::system::telemetry::set_main_window_visible(false);
         crate::log_info!("BOOT", "Zero-footprint standby: Slint main companion will spawn on demand upon tray click.");
     }
 
