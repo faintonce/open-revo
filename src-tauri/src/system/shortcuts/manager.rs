@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, RwLock};
 use tauri::AppHandle;
 use super::types::{ParsedKeyCombo, ShortcutBinding};
-use super::dispatcher::dispatch_action;
+use super::dispatcher::{dispatch_action, dispatch_action_headless};
 
 struct RegistryEntry {
     binding: ShortcutBinding,
@@ -177,7 +177,7 @@ pub fn unload_plugin_shortcuts(plugin_id: &str) {
 /// Non-blocking read lock only: NEVER blocks or waits on write lock, completely preventing WH_KEYBOARD_LL hook timeout and deadlock.
 /// Returns true if the key event should be swallowed (intercepted).
 pub fn check_match_and_trigger(
-    app: &AppHandle,
+    app: Option<&AppHandle>,
     vk: u16,
     is_ctrl: bool,
     is_alt: bool,
@@ -186,7 +186,13 @@ pub fn check_match_and_trigger(
 ) -> bool {
     let (binding, swallow) = match_shortcut(vk, is_ctrl, is_alt, is_shift, is_win);
     if let Some(binding) = binding {
-        dispatch_action(app.clone(), binding);
+        if let Some(app) = app {
+            dispatch_action(app.clone(), binding);
+        } else {
+            // Slint pure-daemon mode has no AppHandle; still run the full
+            // hardware/system action set through the headless path.
+            dispatch_action_headless(binding);
+        }
     }
     swallow
 }
