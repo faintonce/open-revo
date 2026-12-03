@@ -346,6 +346,8 @@ pub struct CustomProfileConfig {
     pub gpu_fan_curve: Vec<FanCurvePoint>,
     #[serde(default)]
     pub fan_curve_linked: bool,     // Sync CPU and GPU fan curves together
+    #[serde(default = "default_windows_power_overlay")]
+    pub windows_power_overlay: String, // "best_performance" | "balanced"
 }
 
 impl Default for CustomProfileConfig {
@@ -371,9 +373,12 @@ impl Default for CustomProfileConfig {
             cpu_fan_curve: default_fan_curve(),
             gpu_fan_curve: default_fan_curve(),
             fan_curve_linked: false,
+            windows_power_overlay: default_windows_power_overlay(),
         }
     }
 }
+
+fn default_windows_power_overlay() -> String { "best_performance".to_string() }
 
 fn default_fan_ramp_speed_ms() -> u16 { 300 }
 fn default_cpu_temp() -> u8 { 95 }
@@ -942,6 +947,7 @@ pub fn get_default_builtin_presets() -> Vec<CustomProfilePreset> {
                     FanCurvePoint { temp: 95, duty: 90 },
                 ],
                 fan_curve_linked: fan_linked,
+                windows_power_overlay: "best_performance".to_string(),
             },
         },
         CustomProfilePreset {
@@ -971,6 +977,7 @@ pub fn get_default_builtin_presets() -> Vec<CustomProfilePreset> {
                 cpu_fan_curve: default_fan_curve(),
                 gpu_fan_curve: default_fan_curve(),
                 fan_curve_linked: fan_linked,
+                windows_power_overlay: "best_performance".to_string(),
             },
         },
         CustomProfilePreset {
@@ -1018,6 +1025,7 @@ pub fn get_default_builtin_presets() -> Vec<CustomProfilePreset> {
                     FanCurvePoint { temp: 95, duty: 80 },
                 ],
                 fan_curve_linked: fan_linked,
+                windows_power_overlay: "balanced".to_string(),
             },
         },
         CustomProfilePreset {
@@ -1065,6 +1073,7 @@ pub fn get_default_builtin_presets() -> Vec<CustomProfilePreset> {
                     FanCurvePoint { temp: 95, duty: 100 },
                 ],
                 fan_curve_linked: fan_linked,
+                windows_power_overlay: "best_performance".to_string(),
             },
         },
     ]

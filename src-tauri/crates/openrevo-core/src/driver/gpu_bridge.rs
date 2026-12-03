@@ -1141,6 +1141,7 @@ where
             let caps = probe_gpu_tuning_capabilities();
             crate::event::emit_global("gpu-power-limits-ready", serde_json::to_value(&caps).unwrap_or_default());
             crate::event::emit_global("factory-power-presets-ready", serde_json::to_value(&presets).unwrap_or_default());
+            crate::system::power::ec_mode::replay_gpu_power_for_active_mode();
             if let Some(cb) = callback {
                 cb(limits);
             }

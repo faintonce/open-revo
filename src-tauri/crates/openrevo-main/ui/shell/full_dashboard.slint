@@ -441,6 +441,7 @@ export component FullDashboard inherits Rectangle {
     // Custom Tuning Profile & Hardware Params
     in-out property <string> active_preset_name: AppI18n.tr(AppI18n.rev, "shell.preset_gaming");
     in-out property <bool> active_preset_is_builtin: false;
+    in-out property <string> windows_power_overlay: "best_performance";
     in-out property <[string]> preset_ids: ["preset_office", "preset_balanced", "preset_turbo"];
     in-out property <[string]> preset_names: [AppI18n.tr(AppI18n.rev, "shell.preset_office"), AppI18n.tr(AppI18n.rev, "shell.preset_gaming"), AppI18n.tr(AppI18n.rev, "shell.preset_beast")];
     in-out property <int> temp_wall: 95;
@@ -512,6 +513,7 @@ export component FullDashboard inherits Rectangle {
     // Custom Tuning Callbacks
     callback tuning_back_to_overview();
     callback tuning_select_preset(string);
+    callback tuning_change_power_overlay(string);
     callback tuning_create_preset();
     callback tuning_reset_preset();
     callback tuning_rename_preset(string);
@@ -780,9 +782,11 @@ export component FullDashboard inherits Rectangle {
                 // Profiles & Presets
                 active_preset_name <=> root.active_preset_name;
                 active_preset_is_builtin <=> root.active_preset_is_builtin;
+                windows_power_overlay <=> root.windows_power_overlay;
                 preset_ids <=> root.preset_ids;
                 preset_names <=> root.preset_names;
                 select_preset(id) => { root.tuning_select_preset(id); }
+                change_power_overlay(ov) => { root.tuning_change_power_overlay(ov); }
 
                 // CPU
                 temp_wall <=> root.temp_wall;

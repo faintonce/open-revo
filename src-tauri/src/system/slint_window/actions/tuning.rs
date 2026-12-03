@@ -24,6 +24,18 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
             crate::log_info!("SLINT_MAIN", "Returned from custom tuning to overview");
             true
         }
+        "tuning_change_power_overlay" => {
+            if let Some(ov) = val.get("overlay").and_then(|v| v.as_str()) {
+                let normalized = if ov == "balanced" { "balanced" } else { "best_performance" };
+                mutate_active_preset_profile(|p| p.windows_power_overlay = normalized.to_string());
+                let cfg = crate::system::config::load_config();
+                if cfg.power_mode == 4 {
+                    crate::system::power_mode::apply_windows_power_overlay(4);
+                }
+                sync_slint_tuning_state();
+            }
+            true
+        }
         "tuning_toggle_temp_wall" => {
             mutate_active_preset_profile(|p| p.cpu_temp_target_enabled = !p.cpu_temp_target_enabled);
             let cfg = crate::system::config::load_config();

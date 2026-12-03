@@ -277,6 +277,7 @@ pub fn sync_slint_tuning_state() {
         "is_bld": is_bld,
         "active_preset_name": preset_name,
         "active_preset_is_builtin": is_builtin,
+        "windows_power_overlay": profile.windows_power_overlay,
         "preset_ids": preset_ids,
         "preset_names": preset_names,
         "temp_wall": clamped_temp_wall,

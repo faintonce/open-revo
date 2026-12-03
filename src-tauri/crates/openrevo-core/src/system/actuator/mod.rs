@@ -10,7 +10,7 @@ pub mod full_power;
 pub mod wide_ctgp;
 
 use std::sync::Arc;
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 
 pub use full_power::FullPowerStateTruth;
 pub use wide_ctgp::WideCtgpStateTruth;
@@ -38,37 +38,61 @@ enum PipelineVariant {
 
 pub struct UnifiedPowerActuator {
     arch: GpuArchType,
+    is_pending: bool,
     pipeline: Mutex<PipelineVariant>,
 }
 
-static INSTANCE: std::sync::OnceLock<Arc<UnifiedPowerActuator>> = std::sync::OnceLock::new();
+static INSTANCE: RwLock<Option<Arc<UnifiedPowerActuator>>> = RwLock::new(None);
 
 impl UnifiedPowerActuator {
-    /// Initialize the Unified Power Actuator from live VBIOS boundaries and EC registers.
+    /// Initialize (or upgrade from pending placeholder) the Unified Power Actuator
+    /// from live VBIOS boundaries and EC registers.
     pub fn global() -> Arc<Self> {
-        INSTANCE.get_or_init(|| {
-            let gpu_caps = crate::driver::gpu_bridge::probe_gpu_tuning_capabilities();
-            let floor_w = gpu_caps.ctgp_floor_watts as u16;
-            let base_w = gpu_caps.base_tgp_max_watts as u16;
-            let max_db = gpu_caps.max_db_watts as u8;
-            let total_w = gpu_caps.max_total_tgp as u16;
-
-            if gpu_caps.is_full_power {
-                crate::log_info!("ACTUATOR", "Classified GPU as Full-Power Architecture (Base={}W, Max={}W, Delta={}W)", base_w, total_w, max_db);
-                let pipeline = FullPowerPipeline::new(base_w, max_db);
-                Arc::new(Self {
-                    arch: GpuArchType::FullPower,
-                    pipeline: Mutex::new(PipelineVariant::FullPower(pipeline)),
-                })
-            } else {
-                crate::log_info!("ACTUATOR", "Classified GPU as Wide cTGP Architecture (Floor={}W, Base={}W, MaxDB={}W)", floor_w, base_w, max_db);
-                let pipeline = WideCtgpPipeline::new(floor_w, base_w, max_db);
-                Arc::new(Self {
-                    arch: GpuArchType::WideCtgp,
-                    pipeline: Mutex::new(PipelineVariant::WideCtgp(pipeline)),
-                })
+        if let Some(existing) = INSTANCE.read().as_ref() {
+            if !existing.is_pending {
+                return existing.clone();
             }
-        }).clone()
+        }
+
+        let mut guard = INSTANCE.write();
+        if let Some(existing) = guard.as_ref() {
+            if !existing.is_pending {
+                return existing.clone();
+            }
+        }
+
+        let gpu_caps = crate::driver::gpu_bridge::probe_gpu_tuning_capabilities();
+        if let Some(existing) = guard.as_ref() {
+            if gpu_caps.is_pending {
+                return existing.clone();
+            }
+        }
+
+        let floor_w = gpu_caps.ctgp_floor_watts as u16;
+        let base_w = gpu_caps.base_tgp_max_watts as u16;
+        let max_db = gpu_caps.max_db_watts as u8;
+        let total_w = gpu_caps.max_total_tgp as u16;
+
+        let created = if gpu_caps.is_full_power {
+            crate::log_info!("ACTUATOR", "Classified GPU as Full-Power Architecture (Base={}W, Max={}W, Delta={}W, pending={})", base_w, total_w, max_db, gpu_caps.is_pending);
+            let pipeline = FullPowerPipeline::new(base_w, max_db);
+            Arc::new(Self {
+                arch: GpuArchType::FullPower,
+                is_pending: gpu_caps.is_pending,
+                pipeline: Mutex::new(PipelineVariant::FullPower(pipeline)),
+            })
+        } else {
+            crate::log_info!("ACTUATOR", "Classified GPU as Wide cTGP Architecture (Floor={}W, Base={}W, MaxDB={}W, pending={})", floor_w, base_w, max_db, gpu_caps.is_pending);
+            let pipeline = WideCtgpPipeline::new(floor_w, base_w, max_db);
+            Arc::new(Self {
+                arch: GpuArchType::WideCtgp,
+                is_pending: gpu_caps.is_pending,
+                pipeline: Mutex::new(PipelineVariant::WideCtgp(pipeline)),
+            })
+        };
+
+        *guard = Some(created.clone());
+        created
     }
 
     /// Read realtime ground truth state directly from physical silicon.
@@ -138,7 +162,13 @@ impl UnifiedPowerActuator {
             GpuArchType::WideCtgp => {
                 let db = if caps.max_db_watts > 0 { caps.max_db_watts as u8 } else { 15 };
                 let floor = if caps.ctgp_floor_watts > 0 { caps.ctgp_floor_watts as u8 } else { 50 };
-                self.apply_gpu_state(None, Some(true), Some(db), Some(floor), "Factory Full Release")
+                let max_base = if caps.base_tgp_max_watts >= caps.ctgp_floor_watts && caps.base_tgp_max_watts > 0 {
+                    caps.base_tgp_max_watts as u8
+                } else {
+                    floor
+                };
+                let max_offset = max_base.saturating_sub(floor);
+                self.apply_gpu_state(None, Some(true), Some(db), Some(max_offset), "Factory Full Release")
             }
         }
     }

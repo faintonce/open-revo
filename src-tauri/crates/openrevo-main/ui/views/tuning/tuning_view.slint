@@ -101,10 +101,13 @@ export component DashboardCustomTuningView inherits Rectangle {
     in-out property <[string]> preset_ids: ["preset_office", "preset_balanced", "preset_turbo"];
     in-out property <[string]> preset_names: [AppI18n.tr(AppI18n.rev, "tuning.preset_office"), AppI18n.tr(AppI18n.rev, "tuning.preset_gaming"), AppI18n.tr(AppI18n.rev, "tuning.preset_beast")];
     in-out property <bool> show_preset_menu: false;
+    in-out property <string> windows_power_overlay: "best_performance";
+    in-out property <bool> show_power_overlay_menu: false;
 
     // Callbacks
     callback back_to_overview();
     callback select_preset(string);
+    callback change_power_overlay(string);
     callback create_preset();
     callback reset_preset();
     callback rename_preset(string);
@@ -227,6 +230,54 @@ export component DashboardCustomTuningView inherits Rectangle {
             // Right: Preset Manager Bar
             HorizontalLayout {
                 spacing: 6px;
+
+                Text {
+                    text: AppI18n.tr(AppI18n.rev, "tuning.power_overlay_label");
+                    font-size: 11px;
+                    color: AppTheme.text_muted;
+                    vertical-alignment: center;
+                }
+
+                // Windows Power Overlay Dropdown (Best Performance / Balanced)
+                overlay_box := Rectangle {
+                    width: 94px;
+                    height: 26px;
+                    border-radius: AppTheme.radius_xs;
+                    background: t_ov_drop.has-hover ? AppTheme.surface_card_hover : AppTheme.surface_pill;
+                    border-width: 1px;
+                    border-color: root.show_power_overlay_menu ? #f43f5e : AppTheme.border_medium;
+
+                    t_ov_drop := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.show_preset_menu = false;
+                            root.show_power_overlay_menu = !root.show_power_overlay_menu;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        padding-left: 8px;
+                        padding-right: 8px;
+
+                        Text {
+                            text: root.windows_power_overlay == "balanced"
+                                ? AppI18n.tr(AppI18n.rev, "tuning.power_overlay_balanced")
+                                : AppI18n.tr(AppI18n.rev, "tuning.power_overlay_best_perf");
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: root.windows_power_overlay == "balanced" ? #38bdf8 : #fb7185;
+                            vertical-alignment: center;
+                        }
+
+                        Text {
+                            text: root.show_power_overlay_menu ? "∧" : "∨";
+                            font-size: 9px;
+                            color: AppTheme.text_muted;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
 
                 Text {
                     text: AppI18n.tr(AppI18n.rev, "tuning.profile_label");
@@ -591,6 +642,69 @@ export component DashboardCustomTuningView inherits Rectangle {
                 }
             }
         }
+        }
+    }
+
+    // Top-level Overlay for Windows Power Overlay Dropdown Menu
+    if root.show_power_overlay_menu: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: transparent;
+
+        TouchArea {
+            width: 100%;
+            height: 100%;
+            clicked => {
+                root.show_power_overlay_menu = false;
+            }
+        }
+
+        Rectangle {
+            x: overlay_box.absolute-position.x - root.absolute-position.x;
+            y: 40px;
+            width: 108px;
+            height: 64px;
+            background: AppTheme.surface_elevated;
+            border-radius: AppTheme.radius_xs;
+            border-width: 1px;
+            border-color: AppTheme.border_medium;
+            clip: true;
+
+            VerticalLayout {
+                padding: 4px;
+                spacing: 2px;
+
+                for opt in [
+                    { id: "best_performance", label: AppI18n.tr(AppI18n.rev, "tuning.power_overlay_best_perf"), accent: #fb7185 },
+                    { id: "balanced", label: AppI18n.tr(AppI18n.rev, "tuning.power_overlay_balanced"), accent: #38bdf8 },
+                ]: Rectangle {
+                    height: 26px;
+                    border-radius: 3px;
+                    background: t_ov_item.has-hover ? AppTheme.surface_pill : (opt.id == root.windows_power_overlay ? #6366f120 : transparent);
+
+                    t_ov_item := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.windows_power_overlay = opt.id;
+                            root.show_power_overlay_menu = false;
+                            root.change_power_overlay(opt.id);
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+
+                        Text {
+                            text: opt.label;
+                            font-size: 10.5px;
+                            font-weight: opt.id == root.windows_power_overlay ? 700 : 500;
+                            color: opt.id == root.windows_power_overlay ? opt.accent : AppTheme.text_secondary;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
         }
     }
 

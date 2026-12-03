@@ -30,6 +30,99 @@ pub fn sync_custom_profile_to_declarative_hardware(profile: &crate::system::conf
     }
 }
 
+/// Replay GPU power state for the active power mode once asynchronous VBIOS limits become available.
+pub fn replay_gpu_power_for_active_mode() {
+    let cfg = crate::system::config::load_config();
+    if !cfg.takeover_oem && crate::system::process::is_oem_service_running() {
+        return;
+    }
+    if crate::system::power::status::is_thin_and_light_or_pure_igpu()
+        || crate::hal::platform_probe::is_legacy_pascal_turing_tongfang()
+        || !crate::driver::gpu_bridge::is_nvidia_dgpu_available()
+    {
+        return;
+    }
+    let is_tongfang_hardware = crate::driver::wmi_ec::is_acpi_driver_available()
+        || crate::hal::platform_probe::is_tongfang_family()
+        || crate::hal::declarative::load_matched_manifest()
+            .map(|m| m.channels.values().any(|c| matches!(c, crate::hal::declarative::model_manifest::ChannelDef::AcpiIoctl { .. })))
+            .unwrap_or(false);
+    if !is_tongfang_hardware {
+        return;
+    }
+
+    let gpu_caps = crate::driver::gpu_bridge::probe_gpu_tuning_capabilities();
+    if !gpu_caps.supports_gpu_tuning || gpu_caps.is_pending {
+        return;
+    }
+
+    let actuator = crate::system::actuator::UnifiedPowerActuator::global();
+    let floor = gpu_caps.ctgp_floor_watts as u8;
+    let max_base = gpu_caps.base_tgp_max_watts as u8;
+    let max_offset = max_base.saturating_sub(floor);
+    let max_db_cap = gpu_caps.max_db_watts.clamp(5, 35) as u8;
+
+    match cfg.power_mode {
+        1 => {
+            let _ = actuator.apply_gpu_state(
+                Some(false),
+                Some(false),
+                Some(0),
+                Some(max_offset),
+                "Post-Probe Office Mode Replay",
+            );
+        }
+        2 => {
+            let enable_db = cfg.balanced_gpu_dynamic_boost;
+            let db = if enable_db { max_db_cap } else { 0 };
+            let _ = actuator.apply_gpu_state(
+                Some(false),
+                Some(enable_db),
+                Some(db),
+                Some(max_offset),
+                "Post-Probe Balanced Mode Replay",
+            );
+        }
+        3 => {
+            let _ = actuator.apply_gpu_state(
+                Some(true),
+                Some(true),
+                Some(max_db_cap),
+                Some(max_offset),
+                "Post-Probe Turbo Mode Replay",
+            );
+        }
+        4 => {
+            let profile = crate::system::config::list_profiles()
+                .into_iter()
+                .find(|p| p.id == cfg.active_profile_id)
+                .map(|p| p.profile)
+                .unwrap_or(cfg.custom_profile);
+            let target_db_watts = if profile.gpu_super_perf {
+                max_db_cap
+            } else {
+                profile.gpu_db_watts.clamp(5, max_db_cap)
+            };
+            let target_db_en = profile.gpu_db_enabled || profile.gpu_super_perf;
+            let target_offset = if profile.gpu_super_perf {
+                max_offset
+            } else if profile.gpu_ctgp_enabled && profile.gpu_ctgp_watts > 0 {
+                profile.gpu_ctgp_watts.clamp(floor, max_base).saturating_sub(floor)
+            } else {
+                max_offset
+            };
+            let _ = actuator.apply_gpu_state(
+                Some(profile.gpu_super_perf),
+                Some(target_db_en),
+                Some(target_db_watts),
+                Some(target_offset),
+                "Post-Probe Custom Mode Replay",
+            );
+        }
+        _ => {}
+    }
+}
+
 /// Set Physical Motherboard EC Hardware Registers
 pub fn apply_ec_hardware_mode(ui_mode: u8) {
     // 0. If current driver is Declarative and DOES NOT use Tongfang ACPI kernel driver channel,
@@ -181,7 +274,7 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
                 }
 
                 let gpu_caps = crate::driver::gpu_bridge::probe_gpu_tuning_capabilities();
-                if gpu_caps.supports_gpu_tuning {
+                if gpu_caps.supports_gpu_tuning && !gpu_caps.is_pending {
                     let actuator = crate::system::actuator::UnifiedPowerActuator::global();
                     let floor = gpu_caps.ctgp_floor_watts as u8;
                     let max_base = gpu_caps.base_tgp_max_watts as u8;
@@ -193,6 +286,8 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
                         Some(max_offset),
                         "Office Mode Eco Baseline",
                     );
+                } else if gpu_caps.is_pending {
+                    crate::log_info!("POWER_MODE", "Office Mode: GPU capabilities pending, deferring EC GPU power write.");
                 }
             }
 
@@ -261,7 +356,7 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
                 }
 
                 let gpu_caps = crate::driver::gpu_bridge::probe_gpu_tuning_capabilities();
-                if gpu_caps.supports_gpu_tuning {
+                if gpu_caps.supports_gpu_tuning && !gpu_caps.is_pending {
                     let actuator = crate::system::actuator::UnifiedPowerActuator::global();
                     let floor = gpu_caps.ctgp_floor_watts as u8;
                     let max_base = gpu_caps.base_tgp_max_watts as u8;
@@ -283,6 +378,8 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
                             "Balanced Mode Base TGP (DB off)"
                         },
                     );
+                } else if gpu_caps.is_pending {
+                    crate::log_info!("POWER_MODE", "Balanced Mode: GPU capabilities pending, deferring EC GPU power write.");
                 }
             }
 
@@ -363,7 +460,7 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
                 }
 
                 let gpu_caps = crate::driver::gpu_bridge::probe_gpu_tuning_capabilities();
-                if gpu_caps.supports_gpu_tuning {
+                if gpu_caps.supports_gpu_tuning && !gpu_caps.is_pending {
                     let actuator = crate::system::actuator::UnifiedPowerActuator::global();
                     let db = gpu_caps.max_db_watts.clamp(5, 35) as u8;
                     let floor = gpu_caps.ctgp_floor_watts as u8;
@@ -376,6 +473,8 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
                         Some(max_offset),
                         "Turbo Mode Full Assertion",
                     );
+                } else if gpu_caps.is_pending {
+                    crate::log_info!("POWER_MODE", "Turbo Mode: GPU capabilities pending, deferring EC GPU power write.");
                 }
             }
 
@@ -525,7 +624,7 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
             // 2. GPU Power State: Atomically assert Base TGP, Dynamic Boost and cTGP via Unified Power Actuator
             // Strictly respects user's custom profile from config.json (DB enabled/disabled, Super Performance, etc.)
             // Never blindly writes 0x07 or overwrites user's disabled DB state!
-            if gpu_caps.supports_gpu_tuning {
+            if gpu_caps.supports_gpu_tuning && !gpu_caps.is_pending {
                 let actuator = crate::system::actuator::UnifiedPowerActuator::global();
                 let max_db_cap = gpu_caps.max_db_watts.clamp(5, 35) as u8;
                 let target_db_watts = if profile.gpu_super_perf {
@@ -553,6 +652,8 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
                     Some(target_offset),
                     "Custom Mode Profile Truth",
                 );
+            } else if gpu_caps.is_pending {
+                crate::log_info!("POWER_MODE", "Custom Mode: GPU capabilities pending, deferring EC GPU power write.");
             }
 
             // 3. Custom Mode Hardware Switch & Fan strategies / Sensitivity

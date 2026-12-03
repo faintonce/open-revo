@@ -157,6 +157,7 @@ export component MainWindow inherits Window {
     // Custom Tuning Profile & Hardware Params
     in-out property <string> active_preset_name: AppI18n.tr(AppI18n.rev, "shell.preset_gaming");
     in-out property <bool> active_preset_is_builtin: false;
+    in-out property <string> windows_power_overlay: "best_performance";
     in-out property <[string]> preset_ids: ["preset_office", "preset_balanced", "preset_turbo"];
     in-out property <[string]> preset_names: [AppI18n.tr(AppI18n.rev, "shell.preset_office"), AppI18n.tr(AppI18n.rev, "shell.preset_gaming"), AppI18n.tr(AppI18n.rev, "shell.preset_beast")];
     in-out property <int> temp_wall: 95;
@@ -228,6 +229,7 @@ export component MainWindow inherits Window {
     // Custom Tuning Callbacks
     callback tuning_back_to_overview();
     callback tuning_select_preset(string);
+    callback tuning_change_power_overlay(string);
     callback tuning_create_preset();
     callback tuning_reset_preset();
     callback tuning_rename_preset(string);
@@ -932,6 +934,7 @@ export component MainWindow inherits Window {
         // Tuning Props
         active_preset_name <=> root.active_preset_name;
         active_preset_is_builtin <=> root.active_preset_is_builtin;
+        windows_power_overlay <=> root.windows_power_overlay;
         preset_ids <=> root.preset_ids;
         preset_names <=> root.preset_names;
         temp_wall <=> root.temp_wall;
@@ -1005,6 +1008,7 @@ export component MainWindow inherits Window {
             root.tuning_back_to_overview();
         }
         tuning_select_preset(id) => { root.tuning_select_preset(id); }
+        tuning_change_power_overlay(ov) => { root.tuning_change_power_overlay(ov); }
         tuning_create_preset => { root.tuning_create_preset(); }
         tuning_reset_preset => { root.tuning_reset_preset(); }
         tuning_rename_preset(name) => { root.tuning_rename_preset(name); }

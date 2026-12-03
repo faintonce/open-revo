@@ -1313,6 +1313,7 @@ pub fn build_model_default_custom_profile(profile: &ModelProfile) -> crate::syst
         cpu_fan_curve: crate::system::config::default_fan_curve(),
         gpu_fan_curve: crate::system::config::default_fan_curve(),
         fan_curve_linked: !isolated,
+        windows_power_overlay: "best_performance".to_string(),
     }
 }
 

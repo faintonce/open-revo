@@ -329,8 +329,11 @@ pub fn spawn_hardware_state_restore(ec_for_restore: crate::driver::ec_bridge::Sh
                 }
             });
         }
-        if effective_power_mode == 3 || effective_power_mode == 4 {
-            let _ = crate::system::actuator::UnifiedPowerActuator::global().unlock_factory_full_release();
+        if effective_power_mode == 3 {
+            let gpu_caps = crate::driver::gpu_bridge::probe_gpu_tuning_capabilities();
+            if gpu_caps.supports_gpu_tuning && !gpu_caps.is_pending {
+                let _ = crate::system::actuator::UnifiedPowerActuator::global().unlock_factory_full_release();
+            }
         }
         // Heal MyFan2 fan speed table if running on legacy chassis and previously corrupted
         crate::driver::wmi_ec::heal_legacy_fan_table_if_needed();
@@ -571,7 +574,19 @@ pub fn set_windows_power_overlay(ui_mode: u8) -> Result<(), String> {
             &GUID_TURBO_PERF as *const GUID,
             "GUID_TURBO_PERF (最佳性能)",
         ),
-        4 => (&GUID_BALANCED as *const GUID, "GUID_BALANCED (平衡)"),
+        4 => {
+            let cfg = crate::system::config::load_config();
+            let profile = crate::system::config::list_profiles()
+                .into_iter()
+                .find(|p| p.id == cfg.active_profile_id)
+                .map(|p| p.profile)
+                .unwrap_or(cfg.custom_profile);
+            if profile.windows_power_overlay == "balanced" {
+                (&GUID_BALANCED as *const GUID, "GUID_BALANCED (平衡-自定义方案)")
+            } else {
+                (&GUID_TURBO_PERF as *const GUID, "GUID_TURBO_PERF (最佳性能-自定义方案)")
+            }
+        }
         _ => (&GUID_BALANCED as *const GUID, "GUID_BALANCED (平衡)"),
     };
 
