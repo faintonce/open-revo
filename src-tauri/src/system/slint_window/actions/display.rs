@@ -41,6 +41,21 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
             }
             true
         }
+        "set_experimental_igpu_unlock" => {
+            // 与 WebView2 侧的 set_experimental_igpu_unlock 对齐：只改配置开关，
+            // 真正写入 NVRAM 仍要过 write_gpu_mode 的安全闸。
+            let unlock = val.get("unlock").and_then(|v| v.as_bool()).unwrap_or(false);
+            let mut cfg = crate::system::config::load_config();
+            cfg.allow_experimental_igpu_only = unlock;
+            crate::system::config::save_config(&cfg);
+            crate::log_warn!(
+                "GPU_SECURITY",
+                "Slint UI toggled experimental iGPU unlock to {} (user accepted the risk)",
+                unlock
+            );
+            sync_slint_display_state();
+            true
+        }
         "switch_refresh_rate" => {
             if let Some(hz) = val.get("hz").and_then(|h| h.as_i64()) {
                 let sel_idx = SELECTED_MONITOR_INDEX.load(std::sync::atomic::Ordering::Relaxed);

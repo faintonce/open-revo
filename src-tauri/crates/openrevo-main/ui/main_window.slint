@@ -35,6 +35,7 @@ export component MainWindow inherits Window {
     in-out property <string> gpu_mode: "dgpu";  // "igpu" | "hybrid" | "dgpu"
     in-out property <bool> is_tri_mode: true;
     in-out property <bool> is_safety_locked: false;
+    in-out property <bool> user_unlocked: false;
     in-out property <bool> is_intel: true;
     in-out property <string> igpu_lock_reason: "";
     in-out property <int> refresh_rate: 240;    // 60, 144, 240
@@ -272,6 +273,7 @@ export component MainWindow inherits Window {
     callback apply_turbo_silent(bool);
     callback toggle_gpu_oc();
     callback gpu_mode_clicked(string, bool);
+    callback unlock_igpu(bool);
     callback refresh_rate_switched(int);
     callback auto_min_hz_toggled();
     callback brightness_changed(int);
@@ -731,6 +733,9 @@ export component MainWindow inherits Window {
     if root.is_expanded: FullDashboard {
         width: 100%;
         height: 100%;
+
+        user_unlocked: root.user_unlocked;
+        unlock_igpu(unlock) => { root.unlock_igpu(unlock); }
 
         redraw_tick: root.redraw_tick;
         app_version: root.app_version;
