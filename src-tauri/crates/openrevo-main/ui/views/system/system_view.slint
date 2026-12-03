@@ -17,10 +17,12 @@ export component DashboardSystemView inherits Rectangle {
 
     // 2. Unlock Battery Limit
     in-out property <bool> unlock_battery_limit: false;
+    in-out property <bool> user_unlocked: false;
     in-out property <bool> show_unlock_battery_confirm: false;
     in-out property <bool> toggling_unlock_battery: false;
     callback confirm_unlock_battery();
     callback disable_unlock_battery();
+    callback toggle_igpu_unlock(bool);
 
     // 4. Wake Window Mode
     in-out property <string> wake_window_mode: "remember";
@@ -103,6 +105,9 @@ export component DashboardSystemView inherits Rectangle {
                     root.show_unlock_battery_confirm = true;
                 }
             }
+
+            user_unlocked: root.user_unlocked;
+            toggle_igpu_unlock(en) => { root.toggle_igpu_unlock(en); }
 
             wake_window_mode: root.wake_window_mode;
             change_wake_window_mode(m) => { root.change_wake_window_mode(m); }
