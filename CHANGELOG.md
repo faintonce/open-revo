@@ -5,6 +5,27 @@
 
 ---
 
+## [0.9.9] - 2026-12-03
+
+### 🌐 统一多语言国际化引擎与多语言支持 (Unified i18n Engine & Localization)
+- **统一 JSON 国际化引擎与运行时热切换**：
+  - 引入基于 `locales/*.json` 的统一 i18n 引擎，支持 Slint 运行时通过 `rev + tr` 机制实时热切换语言并加载外部自定义语言包；
+  - 在 Slint 与 React 设置界面新增语言列表手动刷新按钮，支持热重载外部新增语言文件；
+  - 全面对齐 React/WebView2 前端、内置调优预设名称、BIOS 超频状态、Tauri 托盘及 Win32 原生托盘挂件锁文本的多语言本地化。
+- **俄语支持与插件双语化**：
+  - 新增俄语（`ru-RU`）完整语言包（PR #216）；
+  - 支持插件 `manifest.json` 国际化字段解析，并为 `battery-hardware-limit` 与 `gpu-curve-tuner` 示例插件补充中英双语支持。
+
+### ⚡ 功耗调度、显卡状态与遥测优化 (Power, GPU & Telemetry Fixes)
+- **宽范围 cTGP 修复与自定义功耗叠加**：修复 Wide cTGP 启动阶段竞态条件，并在自定义模式中新增功耗叠加（Power Overlay）选择器。
+- **真实显卡模式同步**：修复 Slint 界面启动时读取配置默认值而非真实硬件显卡模式（MUX 状态）的问题。
+- **按需遥测轮询与退出重置**：将后台遥测轮询改为按活跃消费者门控以降低空闲开销，并在程序退出时重置 Slint 窗口可见性状态。
+
+### 🔧 工程与发布调整 (Chore & Release)
+- 将 GitHub Actions 发布工作流调整为手动触发（`workflow_dispatch`），补充 QQ 3 群入口，主版本号升级至 `0.9.9`。
+
+---
+
 ## [0.9.8] - 2026-11-26
 
 ### 🏗️ 内核大一统与 HAL 架构演进 (Core Consolidation & Chassis Architecture)
