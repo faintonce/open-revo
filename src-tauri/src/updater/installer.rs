@@ -50,26 +50,26 @@ fn validate_update_asset(url: &str, sha256: &str, filename: &str) -> Result<(), 
 
 /// Downloads update asset with real-time progress events and SHA256 integrity verification
 pub async fn download_update_asset<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
+    app: Option<&tauri::AppHandle<R>>,
     download_url: &str,
     expected_sha256: &str,
     filename: &str,
 ) -> Result<PathBuf, String> {
     validate_update_asset(download_url, expected_sha256, filename)?;
-    let app_handle = app.clone();
+    let app_handle = app.cloned();
     let url = download_url.to_string();
     let expected_hash = expected_sha256.to_string();
     let fname = filename.to_string();
 
     tokio::task::spawn_blocking(move || {
-        download_update_asset_sync(&app_handle, &url, &expected_hash, &fname)
+        download_update_asset_sync(app_handle.as_ref(), &url, &expected_hash, &fname)
     })
     .await
     .map_err(|e| format!("Worker thread error: {}", e))?
 }
 
 fn download_update_asset_sync<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
+    app: Option<&tauri::AppHandle<R>>,
     download_url: &str,
     expected_sha256: &str,
     filename: &str,
@@ -147,17 +147,19 @@ fn download_update_asset_sync<R: tauri::Runtime>(
                 0.0
             };
 
-            let _ = app.emit("updater-progress", DownloadProgressPayload {
-                downloaded,
-                total: total_size,
-                percentage,
-                speed_bytes_per_sec: speed,
-            });
+            if let Some(app_handle) = app {
+                let _ = app_handle.emit("updater-progress", DownloadProgressPayload {
+                    downloaded,
+                    total: total_size,
+                    percentage,
+                    speed_bytes_per_sec: speed,
+                });
+            }
 
             crate::system::slint_window::send_slint_ipc_message(serde_json::json!({
                 "action": "sync_update_progress",
                 "percentage": percentage,
-                "speed_mb": format!("{:.2} MB/s", (speed as f64) / (1024.0 * 1024.0)),
+                "speed_mb": format!("{:.2}", (speed as f64) / (1024.0 * 1024.0)),
                 "downloaded_mb": format!("{:.2}", (downloaded as f64) / (1024.0 * 1024.0)),
                 "total_mb": format!("{:.2}", (total_size as f64) / (1024.0 * 1024.0)),
             }));
