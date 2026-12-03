@@ -690,20 +690,19 @@
           </svg>
         </div>
         <div class="header-title-box">
-          <h1>
+          <h1 data-i18n="title">
             电池硬件限充守护者
-
           </h1>
-          <div class="header-desc">
+          <div class="header-desc" data-i18n="subtitle">
             底层硬件级截断充电回路 · 自适应 0x04/0x05 门控 · 持续常驻心跳锁定 · 彻底杜绝电池鼓包与过充
           </div>
         </div>
       </div>
       <div class="header-actions">
-        <button class="btn btn-sm" onclick="runSelfProbe()">
+        <button class="btn btn-sm" onclick="runSelfProbe()" data-i18n="btnProbe">
           🔍 探测硬件通道
         </button>
-        <button class="btn btn-sm" onclick="refreshHardwareState()">
+        <button class="btn btn-sm" onclick="refreshHardwareState()" data-i18n="btnRefresh">
           🔄 立即刷新
         </button>
       </div>
@@ -714,7 +713,7 @@
       <!-- Stat 1: Battery Battery Capacity -->
       <div class="stat-card">
         <div class="stat-label">
-          <span>当前电池电量</span>
+          <span data-i18n="statBattLabel">当前电池电量</span>
           <span id="statAcPill" style="font-size: 10px; color: var(--text-dim);">🔌 外部适配器已连接</span>
         </div>
         <div class="stat-val">
@@ -723,14 +722,14 @@
         </div>
         <div class="stat-hint" id="statBatteryStatus">
           <span class="indicator-dot" id="statChargeDot"></span>
-          <span id="statChargeText">正在读取 BMS...</span>
+          <span id="statChargeText" data-i18n="statReadingBms">正在读取 BMS...</span>
         </div>
       </div>
 
       <!-- Stat 2: Gate status -->
       <div class="stat-card">
         <div class="stat-label">
-          <span>硬件限充控制回路</span>
+          <span data-i18n="statGateLabel">硬件限充控制回路</span>
           <span style="font-size: 9.5px; color: var(--text-dim);">EC 0x0742</span>
         </div>
         <div class="stat-val" id="statGateVal">
@@ -745,7 +744,7 @@
       <!-- Stat 3: Target Limit in EC -->
       <div class="stat-card">
         <div class="stat-label">
-          <span>当前硬件目标上限</span>
+          <span data-i18n="statLimitLabel">当前硬件目标上限</span>
           <span style="font-size: 9.5px; color: var(--text-dim);">EC 0x07B9</span>
         </div>
         <div class="stat-val">
@@ -753,14 +752,14 @@
           <small id="statLimitUnit">%</small>
         </div>
         <div class="stat-hint" id="statLimitHint">
-          <span id="statLimitDesc">未设置限制</span>
+          <span id="statLimitDesc" data-i18n="statLimitNoneDesc">未设置限制</span>
         </div>
       </div>
 
       <!-- Stat 4: Platform Identity -->
       <div class="stat-card">
         <div class="stat-label">
-          <span>主板平台门控码</span>
+          <span data-i18n="statPlatLabel">主板平台门控码</span>
           <span style="font-size: 9.5px; color: var(--text-dim);">EC 0x07C3</span>
         </div>
         <div class="stat-val">
@@ -776,10 +775,10 @@
     <div class="card-panel">
       <div class="panel-header">
         <div class="panel-title">
-          <span>设定目标充电上限 (1% ~ 100% 自由可调)</span>
+          <span data-i18n="panelTitle">设定目标充电上限 (1% ~ 100% 自由可调)</span>
           <span class="panel-badge" id="strategyModeBadge">持续门控锁定 (Pin & Keep-Alive)</span>
         </div>
-        <span style="font-size: 11px; color: var(--text-dim);">
+        <span style="font-size: 11px; color: var(--text-dim);" data-i18n="panelSub">
           到达设定阈值硬件自动切断充电，插着电源也不伤电池
         </span>
       </div>
@@ -787,7 +786,7 @@
       <!-- Slider Component -->
       <div class="slider-box">
         <div class="slider-header">
-          <div class="slider-info-title">滑动调节或选择下方快捷推荐档位</div>
+          <div class="slider-info-title" data-i18n="sliderTitle">滑动调节或选择下方快捷推荐档位</div>
           <div class="slider-val-badge"><span id="targetDisplay">80</span>%</div>
         </div>
         <div class="slider-input-wrapper">
@@ -802,35 +801,35 @@
       <div class="preset-grid">
         <div class="preset-capsule" onclick="selectPreset(50)">
           <div class="preset-pct">50%</div>
-          <div class="preset-tag">极致防鼓包</div>
+          <div class="preset-tag" data-i18n="preset50">极致防鼓包</div>
         </div>
         <div class="preset-capsule" onclick="selectPreset(60)">
           <div class="preset-pct">60%</div>
-          <div class="preset-tag">原厂工作站</div>
+          <div class="preset-tag" data-i18n="preset60">原厂工作站</div>
         </div>
         <div class="preset-capsule" onclick="selectPreset(70)">
           <div class="preset-pct">70%</div>
-          <div class="preset-tag">长效均衡</div>
+          <div class="preset-tag" data-i18n="preset70">长效均衡</div>
         </div>
         <div class="preset-capsule active" onclick="selectPreset(80)">
           <div class="preset-pct">80%</div>
-          <div class="preset-tag">官方平衡档</div>
+          <div class="preset-tag" data-i18n="preset80">官方平衡档</div>
         </div>
         <div class="preset-capsule" onclick="selectPreset(90)">
           <div class="preset-pct">90%</div>
-          <div class="preset-tag">准满电通勤</div>
+          <div class="preset-tag" data-i18n="preset90">准满电通勤</div>
         </div>
         <div class="preset-capsule" onclick="selectPreset(100)">
           <div class="preset-pct">100%</div>
-          <div class="preset-tag">恢复充满</div>
+          <div class="preset-tag" data-i18n="preset100">恢复充满</div>
         </div>
       </div>
 
       <!-- Pulse progress bar -->
       <div id="pulseProgress" class="pulse-progress">
         <div class="pulse-text">
-          <span id="pulseStepText">正在进行门控自适应探测与写入...</span>
-          <span id="pulseCountdown">保持中</span>
+          <span id="pulseStepText" data-i18n="pulseDefault">正在进行门控自适应探测与写入...</span>
+          <span id="pulseCountdown" data-i18n="pulseHolding">保持中</span>
         </div>
         <div class="pulse-bar-track">
           <div id="pulseBarFill" class="pulse-bar-fill"></div>
@@ -844,10 +843,10 @@
           0x05)。基线守护规则已在 <code>manifest.json</code> 中声明式注册，关掉窗口或开机常驻托盘时由微内核以 0MB Webview 内存自主接管。
         </div>
         <div class="action-buttons">
-          <button id="btnCancel" class="btn btn-danger" onclick="triggerCancelLimit()">
+          <button id="btnCancel" class="btn btn-danger" onclick="triggerCancelLimit()" data-i18n="btnCancel">
             取消限充 (恢复充满)
           </button>
-          <button id="btnApply" class="btn btn-primary" onclick="triggerApplyLimit()">
+          <button id="btnApply" class="btn btn-primary" onclick="triggerApplyLimit()" data-i18n="btnApply">
             写入并锁定生效
           </button>
         </div>
@@ -857,85 +856,394 @@
     <!-- Diagnostic Lab & Custom Manifest Parameters -->
     <div class="lab-accordion">
       <div class="lab-summary" onclick="toggleLab()">
-        <span>🛠️ 极客硬件实验室与协议策略调优 (点击展开 / 折叠)</span>
+        <span data-i18n="labSummary">🛠️ 极客硬件实验室与协议策略调优 (点击展开 / 折叠)</span>
         <span id="labToggleIcon">▼</span>
       </div>
       <div id="labBody" class="lab-body" style="display: none;">
         <div class="lab-form-grid">
           <div class="lab-field">
-            <label class="lab-label" title="限充生效工作模式">生效工作模式 (Mode)</label>
+            <label class="lab-label" data-i18n="lblMode">生效工作模式 (Mode)</label>
             <select id="paramMode" class="lab-select" onchange="updateLabConfig()">
-              <option value="pin" selected>持续锁定守护 (Pin & Keep-Alive)</option>
-              <option value="pulse">脉冲存储法 (Pulse NVRAM 兼容)</option>
+              <option value="pin" selected data-i18n="optPin">持续锁定守护 (Pin & Keep-Alive)</option>
+              <option value="pulse" data-i18n="optPulse">脉冲存储法 (Pulse NVRAM 兼容)</option>
             </select>
           </div>
           <div class="lab-field">
-            <label class="lab-label" title="通信总线协议">总线协议 (Protocol)</label>
+            <label class="lab-label" data-i18n="lblProtocol">总线协议 (Protocol)</label>
             <select id="paramProtocol" class="lab-select" onchange="updateLabConfig()">
-              <option value="TongfangDirectEc">TongfangDirectEc (原厂直连)</option>
-              <option value="GenericAcpiWmi">GenericAcpiWmi (ACPI 邮箱)</option>
-              <option value="BldWmiMailbox">BldWmiMailbox (宝龙达双阈值)</option>
+              <option value="TongfangDirectEc" data-i18n="optTongfang">TongfangDirectEc (原厂直连)</option>
+              <option value="GenericAcpiWmi" data-i18n="optAcpi">GenericAcpiWmi (ACPI 邮箱)</option>
+              <option value="BldWmiMailbox" data-i18n="optBld">BldWmiMailbox (宝龙达双阈值)</option>
             </select>
           </div>
           <div class="lab-field">
-            <label class="lab-label" title="门控开门策略">开门策略 (Gate Strategy)</label>
+            <label class="lab-label" data-i18n="lblGate">开门策略 (Gate Strategy)</label>
             <div style="display: flex; gap: 6px; min-width: 0;">
               <select id="paramGateStrategy" class="lab-select" style="flex: 1; min-width: 0;"
                 onchange="onGateSelectChange()">
-                <option value="auto" selected>智能自适应 (0x04 / 0x05)</option>
-                <option value="4">强制 0x04 (轻薄/现代机型)</option>
-                <option value="5">强制 0x05 (游戏本/老款)</option>
-                <option value="custom">自定义数值...</option>
+                <option value="auto" selected data-i18n="optGateAuto">智能自适应 (0x04 / 0x05)</option>
+                <option value="4" data-i18n="optGate4">强制 0x04 (轻薄/现代机型)</option>
+                <option value="5" data-i18n="optGate5">强制 0x05 (游戏本/老款)</option>
+                <option value="custom" data-i18n="optGateCustom">自定义数值...</option>
               </select>
               <input id="paramGateCustomInput" class="lab-input" type="text" placeholder="0x04"
                 style="width: 55px; flex-shrink: 0; display: none;" onchange="updateLabConfig()" />
             </div>
           </div>
           <div class="lab-field">
-            <label class="lab-label">守护间隔 (Keep-Alive Ms)</label>
+            <label class="lab-label" data-i18n="lblKeepalive">守护间隔 (Keep-Alive Ms)</label>
             <input id="paramKeepaliveInterval" class="lab-input" type="number" value="4000" step="500" min="1000"
               max="15000" onchange="updateLabConfig()" />
           </div>
           <div class="lab-field">
-            <label class="lab-label">脉冲保持 (Pulse Hold Ms)</label>
+            <label class="lab-label" data-i18n="lblPulseHold">脉冲保持 (Pulse Hold Ms)</label>
             <input id="paramPulseHold" class="lab-input" type="number" value="2500" step="100" min="1000" max="8000"
               onchange="updateLabConfig()" />
           </div>
           <div class="lab-field">
-            <label class="lab-label">限充寄存器 (Limit Reg)</label>
+            <label class="lab-label" data-i18n="lblLimitReg">限充寄存器 (Limit Reg)</label>
             <input id="paramLimitReg" class="lab-input" type="text" value="0x07B9 (1977)"
               onchange="updateLabConfig()" />
           </div>
           <div class="lab-field">
-            <label class="lab-label">门控寄存器 (Gate Reg)</label>
+            <label class="lab-label" data-i18n="lblGateReg">门控寄存器 (Gate Reg)</label>
             <input id="paramGateReg" class="lab-input" type="text" value="0x07C3 (1987)" onchange="updateLabConfig()" />
           </div>
           <div class="lab-field">
-            <label class="lab-label">状态判定寄存器 (Status Reg)</label>
+            <label class="lab-label" data-i18n="lblStatusReg">状态判定寄存器 (Status Reg)</label>
             <input id="paramStatusReg" class="lab-input" type="text" value="0x0742 (1858)"
               onchange="updateLabConfig()" />
           </div>
           <div class="lab-field">
-            <label class="lab-label">原厂平台码 (Factory Backup)</label>
+            <label class="lab-label" data-i18n="lblOrigPlat">原厂平台码 (Factory Backup)</label>
             <input id="paramOrigPlat" class="lab-input" type="text" value="0x07" readonly style="opacity: 0.75;" />
           </div>
         </div>
 
         <div class="lab-footer-bar">
-          <span style="font-size: 11px; color: var(--text-dim);">底层执行控制台输出与通讯帧诊断：</span>
-          <button class="btn btn-sm" onclick="exportManifestConfig()">
+          <span style="font-size: 11px; color: var(--text-dim);" data-i18n="labFooter">底层执行控制台输出与通讯帧诊断：</span>
+          <button class="btn btn-sm" onclick="exportManifestConfig()" data-i18n="btnExport">
             📋 导出当前机型配置为 manifest.json 片段
           </button>
         </div>
 
-        <div id="consoleLog" class="console-box">[*] 硬件网关就绪，等待交互操作...</div>
+        <div id="consoleLog" class="console-box" data-i18n="consoleReady">[*] 硬件网关就绪，等待交互操作...</div>
       </div>
     </div>
   </div>
 
-  <div id="toast" class="toast">设置已成功生效！</div>
+  <div id="toast" class="toast" data-i18n="toastDefault">设置已成功生效！</div>
 
   <script>
+    // --- Bilingual i18n (zh / en, non-zh defaults to en) ---
+    let CURRENT_LANG = String(navigator.language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+    const I18N = {
+      zh: {
+        title: '电池硬件限充守护者',
+        subtitle: '底层硬件级截断充电回路 · 自适应 0x04/0x05 门控 · 持续常驻心跳锁定 · 彻底杜绝电池鼓包与过充',
+        btnProbe: '🔍 探测硬件通道',
+        btnRefresh: '🔄 立即刷新',
+        statBattLabel: '当前电池电量',
+        statAcConnected: '🔌 外部适配器已连接',
+        statOnBattery: '🔋 电池供电中',
+        statReadingBms: '正在读取 BMS...',
+        statDischarging: '放电中 (使用电池)',
+        statCharging: '正在充电中...',
+        statNotCharging: '未充电 (已达上限或满电)',
+        statGateLabel: '硬件限充控制回路',
+        statGateInactive: 'bit2=未激活 (无限制)',
+        statGateActive: 'bit2=1 固件控制环路工作中',
+        statGateOff: 'bit2=0 无硬件限制 (充至100%)',
+        statGateStatusActive: '工作中',
+        statGateStatusInactive: '未激活',
+        statLimitLabel: '当前硬件目标上限',
+        statLimitNoneDesc: '未设置限制',
+        statLimitNoneVal: '未限制',
+        statLimitReached: '已达上限，停止充电中',
+        statLimitControlled: '硬件受控中，接近目标将停充',
+        statLimitFull: '电池将持续充至 100%',
+        statPlatLabel: '主板平台门控码',
+        statPlatLocked04: '● 0x04 门控锁定中 (工作站/轻薄/现代通用)',
+        statPlatLocked05: '● 0x05 门控锁定中 (游戏本专属)',
+        statPlatStandby: '出厂待命 ({val})',
+        panelTitle: '设定目标充电上限 (1% ~ 100% 自由可调)',
+        panelSub: '到达设定阈值硬件自动切断充电，插着电源也不伤电池',
+        sliderTitle: '滑动调节或选择下方快捷推荐档位',
+        preset50: '极致防鼓包',
+        preset60: '原厂工作站',
+        preset70: '长效均衡',
+        preset80: '官方平衡档',
+        preset90: '准满电通勤',
+        preset100: '恢复充满',
+        pulseDefault: '正在进行门控自适应探测与写入...',
+        pulseHolding: '保持中',
+        badgePin: '持续门控锁定 (Pin & Keep-Alive)',
+        badgePulse: '传统脉冲触发 (Pulse Trigger)',
+        descPin: '<b>运行机制</b>：采用<b>门控持续保持法 (Pin & Keep-Alive)</b>，智能自适应探测开门平台码 (0x04 / 0x05)，写入目标限值并由后台常驻守护。绝不在写入后盲目恢复原厂码（恢复原厂码将导致同方固件立即撤销限值并清零）。',
+        descPulse: '<b>运行机制</b>：采用<b>传统脉冲触发法</b>，写入目标限值后临时开门 2.5 秒，随后尝试恢复平台码。仅供部分老款支持固件自动转录至 NVRAM (0x087F) 的模具使用。',
+        btnCancel: '取消限充 (恢复充满)',
+        btnApply: '写入并锁定生效',
+        labSummary: '🛠️ 极客硬件实验室与协议策略调优 (点击展开 / 折叠)',
+        lblMode: '生效工作模式 (Mode)',
+        optPin: '持续锁定守护 (Pin & Keep-Alive)',
+        optPulse: '脉冲存储法 (Pulse NVRAM 兼容)',
+        lblProtocol: '总线协议 (Protocol)',
+        optTongfang: 'TongfangDirectEc (原厂直连)',
+        optAcpi: 'GenericAcpiWmi (ACPI 邮箱)',
+        optBld: 'BldWmiMailbox (宝龙达双阈值)',
+        lblGate: '开门策略 (Gate Strategy)',
+        optGateAuto: '智能自适应 (0x04 / 0x05)',
+        optGate4: '强制 0x04 (轻薄/现代机型)',
+        optGate5: '强制 0x05 (游戏本/老款)',
+        optGateCustom: '自定义数值...',
+        lblKeepalive: '守护间隔 (Keep-Alive Ms)',
+        lblPulseHold: '脉冲保持 (Pulse Hold Ms)',
+        lblLimitReg: '限充寄存器 (Limit Reg)',
+        lblGateReg: '门控寄存器 (Gate Reg)',
+        lblStatusReg: '状态判定寄存器 (Status Reg)',
+        lblOrigPlat: '原厂平台码 (Factory Backup)',
+        labFooter: '底层执行控制台输出与通讯帧诊断：',
+        btnExport: '📋 导出当前机型配置为 manifest.json 片段',
+        consoleReady: '[*] 硬件网关就绪，等待交互操作...',
+        toastDefault: '设置已成功生效！',
+        rpcTimeout: 'RPC [{cmd}] 超时',
+        rpcFail: 'RPC 调用失败',
+        logRestored: '[*] 已从沙盒恢复机型配置: 模式={mode}, 策略={gate}, 开门码=0x0{activeGate}, 原厂码=0x{orig}, 目标={target}%',
+        logCfgUpdated: '配置更新: 模式={mode}, 协议={proto}, 开门策略={gate}, 守护间隔={interval}ms',
+        logProbeStart: '[*] 开始开门探测 (策略: {strategy})...',
+        logProbe1: '[探测 1/2] 写入 0x07C3 = 0x04 尝试激活控制环路...',
+        logProbeOk04: '[+] 探测成功！平台码 0x04 成功激活控制环路 (EC 0x0742 bit2=1)',
+        logProbeFail04: '[-] 平台码 0x04 未能激活 (0x0742=0x{st})，切换尝试平台码 0x05...',
+        logProbeOk05: '[+] 探测成功！平台码 0x05 激活控制环路 (EC 0x0742 bit2=1)',
+        logProbeWarn: '[!] 警告: 0x04 与 0x05 写入后 0x0742 bit2 均未置位，默认保持 0x04 进行持续断言',
+        logKeepaliveHeal: '[Keep-Alive 自愈] 发现硬件状态漂移 (Gate=0x{gate}, Bit2={bit}, Limit={lim})，正在重新断言锁定...',
+        logApplyStart: '=== 开始执行限充设定: 目标值 = {target}%, 模式 = {mode} ===',
+        step1Read: '1/4: 读取并备份出厂主板平台码...',
+        logStep1Lock: '[1/4] 已锁定出厂平台码: 0x07C3 = 0x{val}',
+        logStep1Keep: '[1/4] 当前 0x07C3 为 0x{cur}，维持原厂备份 0x{orig}',
+        logStep1Err: '[!] 读取原厂平台码失败，维持原厂备份 0x{orig}: {err}',
+        step2Write: '2/4: 写入硬件限充目标值 ({target}%)...',
+        logStep2Write: '[2/4] 写入限充寄存器 0x07B9 = {target}% (0x{hex})',
+        step3Pin: '3/4: 自适应探测并锁定硬件平台门控 (0x04/0x05)...',
+        step4Verify: '4/4: 等待固件控制环路同步并回读校验...',
+        toastPinOk: '✅ 硬件限充已成功锁定在 {target}% (回路已激活)！',
+        logPinOk: '[+] 成功！控制环路活跃 (0x0742 bit2=1)，门控已钉住 0x0{gate}，Keep-Alive 守护已启动。\n',
+        toastPinWarn: '⚠️ 目标已写入，但门控 bit2 未置位，可能需插拔适配器触发！',
+        logPinWarn: '[!] 警告: 0x0742 bit2 仍为 0。若电池仍在充向 100%，请在实验室切换强制 0x04 或 0x05 测试。\n',
+        step3Pulse: '3/4: 临时脉冲开门保持 {ms}ms...',
+        step4Restore: '4/4: 恢复原厂平台码...',
+        toastPulseOk: '✅ 脉冲存储成功，固件已接管 {target}%！',
+        toastPulseWarn: '⚠️ 脉冲后门控关闭且限值可能已被固件清零！建议切换为【持续锁定守护】模式。',
+        logPulseFail: '[-] 脉冲模式失败: 原厂值恢复后，固件关闭了控制回路并清空了限值。请改用持续锁定守护法！\n',
+        logApplyFail: '[FAIL] 执行过程发生异常: {err}',
+        alertApplyFail: '设定限充失败: {err}',
+        logCancelStart: '=== 开始执行取消限充 (恢复充满 100%) ===',
+        stepCancel1: '1/3: 停止守护心跳并清零目标上限...',
+        logCancel1: '[1/3] 写入 0x07B9 = 0 (清零实时上限)',
+        stepCancel2: '2/3: 还原主板出厂平台码...',
+        logCancel2: '[2/3] 写入 0x07C3 = 0x{val} (出厂原码)',
+        stepCancel3: '3/3: 验证回路关闭状态...',
+        toastCancelOk: '✅ 已取消限充，恢复原厂充满行为！',
+        logCancelOk: '=== 限充已成功解除！电池将充满至 100% ===\n',
+        logCancelFail: '[FAIL] 取消过程异常: {err}',
+        alertCancelFail: '取消限充失败: {err}',
+        logSelfProbeStart: '=== 开始执行底层硬件通道深度自检 ===',
+        probePlat04: '(已开门 0x04)',
+        probePlat05: '(已开门 0x05)',
+        probePlatClosed: '(原厂关闭)',
+        probeBitOn: '已激活',
+        probeBitOff: '未开启',
+        probeSnapTitle: '[+] 硬件寄存器状态快照:',
+        probeTongfang: '(同方/Uniwill 模具)',
+        probeReachedMark: '已达上限标记bit7=',
+        probeLoopLabel: 'bit2控制回路=',
+        probeDiagActive: '\n✅ 当前限充回路正在工作中，电池将受限在 {lim}%。',
+        probeDiagInactive: '\nℹ️ 当前回路未开启，点击【写入并锁定生效】将自动探测开门 (0x04 优先)。',
+        logProbeErr: '[-] 通道探测失败: {err}',
+        alertProbeErr: '通道探测失败，请确认控制台驱动已加载: {err}',
+        toastCopied: '📋 已复制当前机型调优参数到剪贴板！',
+        promptCopy: '请复制以下配置 JSON：'
+      },
+      en: {
+        title: 'Battery Hardware Charge Limiter',
+        subtitle: 'Hardware-level charge loop cutoff · Adaptive 0x04/0x05 gate · Pin & Keep-Alive · Prevent battery swelling',
+        btnProbe: '🔍 Probe Hardware',
+        btnRefresh: '🔄 Refresh',
+        statBattLabel: 'Battery Level',
+        statAcConnected: '🔌 AC Adapter Connected',
+        statOnBattery: '🔋 On Battery',
+        statReadingBms: 'Reading BMS...',
+        statDischarging: 'Discharging (On Battery)',
+        statCharging: 'Charging...',
+        statNotCharging: 'Not Charging (Limit / Full)',
+        statGateLabel: 'Hardware Charge Loop',
+        statGateInactive: 'bit2=Inactive (Unlimited)',
+        statGateActive: 'bit2=1 Firmware loop active',
+        statGateOff: 'bit2=0 No hardware limit (100%)',
+        statGateStatusActive: 'Active',
+        statGateStatusInactive: 'Inactive',
+        statLimitLabel: 'Hardware Target Limit',
+        statLimitNoneDesc: 'No limit set',
+        statLimitNoneVal: 'None',
+        statLimitReached: 'Limit reached, charging stopped',
+        statLimitControlled: 'Active, stops charging near target',
+        statLimitFull: 'Battery will charge to 100%',
+        statPlatLabel: 'Platform Gate Code',
+        statPlatLocked04: '● 0x04 Gate Locked (Thin / Modern)',
+        statPlatLocked05: '● 0x05 Gate Locked (Gaming)',
+        statPlatStandby: 'Factory Standby ({val})',
+        panelTitle: 'Target Charge Limit (1% ~ 100% Stepless)',
+        panelSub: 'Hardware cuts off charging at threshold—safe even while plugged in',
+        sliderTitle: 'Drag slider or pick a quick preset below',
+        preset50: 'Max Longevity',
+        preset60: 'Workstation',
+        preset70: 'Balanced',
+        preset80: 'Recommended',
+        preset90: 'Commute',
+        preset100: 'Full Charge',
+        pulseDefault: 'Probing gate & writing hardware limit...',
+        pulseHolding: 'Holding',
+        badgePin: 'Pin & Keep-Alive',
+        badgePulse: 'Pulse Trigger (Legacy)',
+        descPin: '<b>Mechanism</b>: Uses <b>Pin & Keep-Alive</b> to adaptively probe the gate code (0x04 / 0x05) and maintain the limit. Registered declaratively in <code>manifest.json</code> so the microkernel takes over at 0MB WebView RAM.',
+        descPulse: '<b>Mechanism</b>: Uses <b>Pulse Trigger</b>—writes the target, pulses the gate for 2.5s, then restores the factory code. Only for legacy firmware supporting NVRAM (0x087F) latching.',
+        btnCancel: 'Disable Limit (100%)',
+        btnApply: 'Apply & Lock Limit',
+        labSummary: '🛠️ Geek Hardware Lab & Protocol Tuning (Click to Expand / Collapse)',
+        lblMode: 'Working Mode',
+        optPin: 'Pin & Keep-Alive (Recommended)',
+        optPulse: 'Pulse NVRAM (Legacy Compatible)',
+        lblProtocol: 'Bus Protocol',
+        optTongfang: 'TongfangDirectEc (Direct EC)',
+        optAcpi: 'GenericAcpiWmi (ACPI Mailbox)',
+        optBld: 'BldWmiMailbox (BLD Dual-Threshold)',
+        lblGate: 'Gate Strategy',
+        optGateAuto: 'Auto Probe (0x04 / 0x05)',
+        optGate4: 'Force 0x04 (Thin / Modern)',
+        optGate5: 'Force 0x05 (Gaming / Legacy)',
+        optGateCustom: 'Custom Value...',
+        lblKeepalive: 'Keep-Alive Interval (ms)',
+        lblPulseHold: 'Pulse Hold (ms)',
+        lblLimitReg: 'Limit Register',
+        lblGateReg: 'Gate Register',
+        lblStatusReg: 'Status Register',
+        lblOrigPlat: 'Factory Platform Backup',
+        labFooter: 'Hardware Gateway Console & Frame Diagnostics:',
+        btnExport: '📋 Copy Model Config as manifest.json Snippet',
+        consoleReady: '[*] Hardware gateway ready, waiting for action...',
+        toastDefault: 'Settings applied successfully!',
+        rpcTimeout: 'RPC [{cmd}] timed out',
+        rpcFail: 'RPC call failed',
+        logRestored: '[*] Restored config from storage: mode={mode}, gate={gate}, activeCode=0x0{activeGate}, factory=0x{orig}, target={target}%',
+        logCfgUpdated: 'Config updated: mode={mode}, protocol={proto}, gate={gate}, keepalive={interval}ms',
+        logProbeStart: '[*] Starting gate probe (strategy: {strategy})...',
+        logProbe1: '[Probe 1/2] Writing 0x07C3 = 0x04 to activate control loop...',
+        logProbeOk04: '[+] Probe succeeded! Code 0x04 activated control loop (EC 0x0742 bit2=1)',
+        logProbeFail04: '[-] Code 0x04 did not activate (0x0742=0x{st}), trying 0x05...',
+        logProbeOk05: '[+] Probe succeeded! Code 0x05 activated control loop (EC 0x0742 bit2=1)',
+        logProbeWarn: '[!] Warning: bit2 stayed 0 after 0x04 & 0x05; keeping 0x04 as fallback assertion',
+        logKeepaliveHeal: '[Keep-Alive Heal] Hardware drift detected (Gate=0x{gate}, Bit2={bit}, Limit={lim}), re-asserting lock...',
+        logApplyStart: '=== Applying Charge Limit: target = {target}%, mode = {mode} ===',
+        step1Read: '1/4: Reading & backing up factory platform code...',
+        logStep1Lock: '[1/4] Backed up factory platform code: 0x07C3 = 0x{val}',
+        logStep1Keep: '[1/4] Current 0x07C3 is 0x{cur}, keeping factory backup 0x{orig}',
+        logStep1Err: '[!] Failed to read platform code, keeping backup 0x{orig}: {err}',
+        step2Write: '2/4: Writing hardware charge limit ({target}%)...',
+        logStep2Write: '[2/4] Wrote limit register 0x07B9 = {target}% (0x{hex})',
+        step3Pin: '3/4: Probing & locking platform gate (0x04/0x05)...',
+        step4Verify: '4/4: Waiting for firmware control loop sync & verifying...',
+        toastPinOk: '✅ Hardware charge limit locked at {target}% (loop active)!',
+        logPinOk: '[+] Success! Control loop active (0x0742 bit2=1), gate pinned to 0x0{gate}, Keep-Alive started.\n',
+        toastPinWarn: '⚠️ Target written, but gate bit2 is 0. Try replugging AC adapter!',
+        logPinWarn: '[!] Warning: 0x0742 bit2 is still 0. If it still charges to 100%, force 0x04 or 0x05 in the Lab.\n',
+        step3Pulse: '3/4: Pulsing gate open for {ms}ms...',
+        step4Restore: '4/4: Restoring factory platform code...',
+        toastPulseOk: '✅ Pulse stored! Firmware latched at {target}%!',
+        toastPulseWarn: '⚠️ Gate closed after pulse! Switch to [Pin & Keep-Alive] mode.',
+        logPulseFail: '[-] Pulse mode failed: firmware cleared limit after restoring factory code. Use Pin & Keep-Alive!\n',
+        logApplyFail: '[FAIL] Execution error: {err}',
+        alertApplyFail: 'Failed to apply limit: {err}',
+        logCancelStart: '=== Disabling Charge Limit (Restoring 100%) ===',
+        stepCancel1: '1/3: Stopping Keep-Alive & clearing target limit...',
+        logCancel1: '[1/3] Wrote 0x07B9 = 0 (cleared live limit)',
+        stepCancel2: '2/3: Restoring factory platform code...',
+        logCancel2: '[2/3] Wrote 0x07C3 = 0x{val} (factory code)',
+        stepCancel3: '3/3: Verifying control loop disabled...',
+        toastCancelOk: '✅ Charge limit disabled, restored normal 100% charging!',
+        logCancelOk: '=== Charge limit removed! Battery will charge to 100% ===\n',
+        logCancelFail: '[FAIL] Failed to disable limit: {err}',
+        alertCancelFail: 'Failed to disable limit: {err}',
+        logSelfProbeStart: '=== Running Deep Hardware Channel Self-Probe ===',
+        probePlat04: '(Gate Open 0x04)',
+        probePlat05: '(Gate Open 0x05)',
+        probePlatClosed: '(Factory Closed)',
+        probeBitOn: 'Active',
+        probeBitOff: 'Inactive',
+        probeSnapTitle: '[+] Hardware Register Snapshot:',
+        probeTongfang: '(Tongfang / Uniwill Chassis)',
+        probeReachedMark: 'reached_bit7=',
+        probeLoopLabel: 'bit2_loop=',
+        probeDiagActive: '\n✅ Charge limit loop is active. Battery is capped at {lim}%.',
+        probeDiagInactive: '\nℹ️ Loop is currently inactive. Click [Apply & Lock Limit] to auto-probe (0x04 first).',
+        logProbeErr: '[-] Probe failed: {err}',
+        alertProbeErr: 'Probe failed. Ensure OpenRevo driver is loaded: {err}',
+        toastCopied: '📋 Model tuning config copied to clipboard!',
+        promptCopy: 'Copy config JSON:'
+      }
+    };
+
+    function normalizeLang(loc) {
+      return String(loc || navigator.language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+    }
+
+    function t(key, vars = {}) {
+      const dict = I18N[CURRENT_LANG] || I18N.en;
+      let str = dict[key] !== undefined ? dict[key] : (I18N.en[key] || key);
+      for (const [k, v] of Object.entries(vars)) {
+        str = str.replaceAll(`{${k}}`, String(v));
+      }
+      return str;
+    }
+
+    function applyI18n() {
+      document.documentElement.lang = CURRENT_LANG === 'zh' ? 'zh-CN' : 'en';
+      document.title = t('title');
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const key = el.getAttribute('data-i18n');
+        if (key) el.textContent = t(key);
+      });
+      updateStrategyBadge();
+      if (STATE._lastPower) renderPowerState(STATE._lastPower.isAc, STATE._lastPower.isCharging);
+      if (STATE._lastHardware) renderHardwareState(STATE._lastHardware.vLim, STATE._lastHardware.vGate, STATE._lastHardware.vPlat);
+    }
+
+    function setLocale(loc) {
+      const next = normalizeLang(loc);
+      if (next === CURRENT_LANG) return;
+      CURRENT_LANG = next;
+      applyI18n();
+    }
+
+    async function initHostLocale() {
+      try {
+        const cfg = await rpc('get_app_config');
+        if (cfg && cfg.locale) CURRENT_LANG = normalizeLang(cfg.locale);
+      } catch (_) { }
+      applyI18n();
+
+      const onLocaleChanged = (ev) => {
+        const loc = ev?.payload?.locale ?? ev?.locale;
+        if (loc) setLocale(loc);
+      };
+      try {
+        if (window.OpenRevo && typeof window.OpenRevo.listen === 'function') {
+          window.OpenRevo.listen('locale-changed', onLocaleChanged);
+        } else if (window.__TAURI__ && window.__TAURI__.event && typeof window.__TAURI__.event.listen === 'function') {
+          window.__TAURI__.event.listen('locale-changed', onLocaleChanged);
+        }
+      } catch (_) { }
+    }
+
     // --- 状态与配置存储 ---
     const STATE = {
       mode: 'pin',            // 'pin' (持续保持守护) | 'pulse' (脉冲瞬时存储)
@@ -954,6 +1262,8 @@
       isBusy: false,
       _hasLoadedStorage: false,
       _keepaliveTimer: null,
+      _lastPower: null,
+      _lastHardware: null,
     };
 
     const PLUGIN_STORAGE_KEY = 'openrevo_battery_limit_storage';
@@ -970,7 +1280,7 @@
         const reqId = 'req_' + Math.random().toString(36).substring(2, 9);
         const timeout = setTimeout(() => {
           window.removeEventListener('message', onMsg);
-          reject(new Error(`RPC [${command}] 超时`));
+          reject(new Error(t('rpcTimeout', { cmd: command })));
         }, 6000);
 
         function onMsg(e) {
@@ -978,7 +1288,7 @@
           clearTimeout(timeout);
           window.removeEventListener('message', onMsg);
           if (e.data.success) resolve(e.data.payload);
-          else reject(new Error(e.data.error || 'RPC 调用失败'));
+          else reject(new Error(e.data.error || t('rpcFail')));
         }
 
         window.addEventListener('message', onMsg);
@@ -1079,7 +1389,13 @@
         STATE.isLimitActive = Boolean(cfg.is_limit_active);
       }
 
-      logConsole(`[*] 已从沙盒恢复机型配置: 模式=${STATE.mode}, 策略=${STATE.gateStrategy}, 开门码=0x0${STATE.activeGateVal}, 原厂码=0x${STATE.origPlat.toString(16).toUpperCase().padStart(2, '0')}, 目标=${STATE.currentTarget}%`);
+      logConsole(t('logRestored', {
+        mode: STATE.mode,
+        gate: STATE.gateStrategy,
+        activeGate: STATE.activeGateVal,
+        orig: STATE.origPlat.toString(16).toUpperCase().padStart(2, '0'),
+        target: STATE.currentTarget
+      }));
 
       // 若之前处于活跃限充且为 pin 模式，启动守护定时器
       if (STATE.isLimitActive && STATE.currentTarget < 100 && STATE.mode === 'pin') {
@@ -1354,11 +1670,11 @@
       const badge = document.getElementById('strategyModeBadge');
       const desc = document.getElementById('actionDescText');
       if (STATE.mode === 'pin') {
-        badge.textContent = '持续门控锁定 (Pin & Keep-Alive)';
-        desc.innerHTML = '<b>运行机制</b>：采用<b>门控持续保持法 (Pin & Keep-Alive)</b>，智能自适应探测开门平台码 (0x04 / 0x05)，写入目标限值并由后台常驻守护。绝不在写入后盲目恢复原厂码（恢复原厂码将导致同方固件立即撤销限值并清零）。';
+        badge.textContent = t('badgePin');
+        desc.innerHTML = t('descPin');
       } else {
-        badge.textContent = '传统脉冲触发 (Pulse Trigger)';
-        desc.innerHTML = '<b>运行机制</b>：采用<b>传统脉冲触发法</b>，写入目标限值后临时开门 2.5 秒，随后尝试恢复平台码。仅供部分老款支持固件自动转录至 NVRAM (0x087F) 的模具使用。';
+        badge.textContent = t('badgePulse');
+        desc.innerHTML = t('descPulse');
       }
     }
 
@@ -1380,13 +1696,18 @@
       STATE.statusReg = parseRegValue(document.getElementById('paramStatusReg').value, STATE.statusReg);
 
       updateStrategyBadge();
-      logConsole(`配置更新: 模式=${STATE.mode}, 协议=${STATE.protocol}, 开门策略=${STATE.gateStrategy}, 守护间隔=${STATE.keepaliveIntervalMs}ms`);
+      logConsole(t('logCfgUpdated', {
+        mode: STATE.mode,
+        proto: STATE.protocol,
+        gate: STATE.gateStrategy,
+        interval: STATE.keepaliveIntervalMs
+      }));
       savePluginStorage();
     }
 
     // --- 自适应开门探测核心算法 ---
     async function probeAndOpenGate() {
-      logConsole(`[*] 开始开门探测 (策略: ${STATE.gateStrategy})...`);
+      logConsole(t('logProbeStart', { strategy: STATE.gateStrategy }));
 
       // 1. 如果是固定指定值
       if (STATE.gateStrategy === '4') {
@@ -1410,29 +1731,29 @@
       }
 
       // 2. 自适应探测 (Auto Probe: 优先 4，失败试 5)
-      logConsole(`[探测 1/2] 写入 0x07C3 = 0x04 尝试激活控制环路...`);
+      logConsole(t('logProbe1'));
       await ecWrite(STATE.gateReg, 4);
       await new Promise((r) => setTimeout(r, 400));
 
       let st = await ecRead(STATE.statusReg).catch(() => null);
       if (st !== null && ((st >> STATE.statusBit) & 1) === 1) {
-        logConsole(`[+] 探测成功！平台码 0x04 成功激活控制环路 (EC 0x0742 bit2=1)`);
+        logConsole(t('logProbeOk04'));
         STATE.activeGateVal = 4;
         return 4;
       }
 
-      logConsole(`[-] 平台码 0x04 未能激活 (0x0742=0x${(st || 0).toString(16)})，切换尝试平台码 0x05...`);
+      logConsole(t('logProbeFail04', { st: (st || 0).toString(16) }));
       await ecWrite(STATE.gateReg, 5);
       await new Promise((r) => setTimeout(r, 400));
 
       st = await ecRead(STATE.statusReg).catch(() => null);
       if (st !== null && ((st >> STATE.statusBit) & 1) === 1) {
-        logConsole(`[+] 探测成功！平台码 0x05 激活控制环路 (EC 0x0742 bit2=1)`);
+        logConsole(t('logProbeOk05'));
         STATE.activeGateVal = 5;
         return 5;
       }
 
-      logConsole(`[!] 警告: 0x04 与 0x05 写入后 0x0742 bit2 均未置位，默认保持 0x04 进行持续断言`);
+      logConsole(t('logProbeWarn'));
       await ecWrite(STATE.gateReg, 4);
       STATE.activeGateVal = 4;
       return 4;
@@ -1457,7 +1778,11 @@
           const isLimitCleared = curLimit !== null && (curLimit & 0x7f) === 0;
 
           if (!isGateActive || isGateTampered || isLimitCleared) {
-            logConsole(`[Keep-Alive 自愈] 发现硬件状态漂移 (Gate=0x${(curGate || 0).toString(16)}, Bit2=${isGateActive ? 1 : 0}, Limit=${curLimit || 0})，正在重新断言锁定...`);
+            logConsole(t('logKeepaliveHeal', {
+              gate: (curGate || 0).toString(16),
+              bit: isGateActive ? 1 : 0,
+              lim: curLimit || 0
+            }));
             await ecWrite(STATE.gateReg, STATE.activeGateVal);
             await ecWrite(STATE.limitReg, STATE.currentTarget);
           }
@@ -1482,8 +1807,8 @@
 
       setBusy(true);
       const target = STATE.currentTarget;
-      logConsole(`=== 开始执行限充设定: 目标值 = ${target}%, 模式 = ${STATE.mode} ===`);
-      showProgress(true, '1/4: 读取并备份出厂主板平台码...', 15);
+      logConsole(t('logApplyStart', { target, mode: STATE.mode }));
+      showProgress(true, t('step1Read'), 15);
 
       try {
         // Step 1: 读取并安全留存原厂平台码
@@ -1493,29 +1818,32 @@
           if (currentPlat !== 4 && currentPlat !== 5 && currentPlat > 0 && currentPlat < 255) {
             STATE.origPlat = currentPlat;
             document.getElementById('paramOrigPlat').value = '0x' + currentPlat.toString(16).toUpperCase().padStart(2, '0');
-            logConsole(`[1/4] 已锁定出厂平台码: 0x07C3 = 0x${currentPlat.toString(16).toUpperCase().padStart(2, '0')}`);
+            logConsole(t('logStep1Lock', { val: currentPlat.toString(16).toUpperCase().padStart(2, '0') }));
           } else {
-            logConsole(`[1/4] 当前 0x07C3 为 0x${currentPlat.toString(16)}，维持原厂备份 0x${STATE.origPlat.toString(16).toUpperCase().padStart(2, '0')}`);
+            logConsole(t('logStep1Keep', {
+              cur: currentPlat.toString(16),
+              orig: STATE.origPlat.toString(16).toUpperCase().padStart(2, '0')
+            }));
           }
         } catch (e) {
-          logConsole(`[!] 读取原厂平台码失败，维持原厂备份 0x${STATE.origPlat.toString(16)}: ${e.message}`);
+          logConsole(t('logStep1Err', { orig: STATE.origPlat.toString(16), err: e.message }));
         }
 
         // Step 2: 写入实时限充寄存器 0x07B9
-        showProgress(true, `2/4: 写入硬件限充目标值 (${target}%)...`, 35);
+        showProgress(true, t('step2Write', { target }), 35);
         await ecWrite(STATE.limitReg, target);
-        logConsole(`[2/4] 写入限充寄存器 0x07B9 = ${target}% (0x${target.toString(16).toUpperCase().padStart(2, '0')})`);
+        logConsole(t('logStep2Write', { target, hex: target.toString(16).toUpperCase().padStart(2, '0') }));
 
         // Step 3: 根据模式执行开门与锁定
         if (STATE.mode === 'pin') {
           // 持续门控保持模式 (Pin & Keep-Alive)
-          showProgress(true, '3/4: 自适应探测并锁定硬件平台门控 (0x04/0x05)...', 65);
+          showProgress(true, t('step3Pin'), 65);
           const activeGate = await probeAndOpenGate();
 
           // 二次重申限值（避免开门瞬间被 EC 冲掉）
           await ecWrite(STATE.limitReg, target);
 
-          showProgress(true, '4/4: 等待固件控制环路同步并回读校验...', 90);
+          showProgress(true, t('step4Verify'), 90);
           await new Promise((r) => setTimeout(r, 600));
 
           // Step 4: 校验成败
@@ -1528,15 +1856,15 @@
           await refreshHardwareState();
 
           if (isGateActive) {
-            showToast(`✅ 硬件限充已成功锁定在 ${target}% (回路已激活)！`);
-            logConsole(`[+] 成功！控制环路活跃 (0x0742 bit2=1)，门控已钉住 0x0${activeGate}，Keep-Alive 守护已启动。\n`);
+            showToast(t('toastPinOk', { target }));
+            logConsole(t('logPinOk', { gate: activeGate }));
           } else {
-            showToast(`⚠️ 目标已写入，但门控 bit2 未置位，可能需插拔适配器触发！`);
-            logConsole(`[!] 警告: 0x0742 bit2 仍为 0。若电池仍在充向 100%，请在实验室切换强制 0x04 或 0x05 测试。\n`);
+            showToast(t('toastPinWarn'));
+            logConsole(t('logPinWarn'));
           }
         } else {
           // 传统脉冲模式 (老固件备用)
-          showProgress(true, `3/4: 临时脉冲开门保持 ${STATE.pulseHoldMs}ms...`, 50);
+          showProgress(true, t('step3Pulse', { ms: STATE.pulseHoldMs }), 50);
           const pVal = parseInt(STATE.gateStrategy, 10) || 5;
           await ecWrite(STATE.gateReg, pVal);
 
@@ -1554,7 +1882,7 @@
             }, 100);
           });
 
-          showProgress(true, '4/4: 恢复原厂平台码...', 90);
+          showProgress(true, t('step4Restore'), 90);
           await ecWrite(STATE.gateReg, STATE.origPlat);
           await new Promise((r) => setTimeout(r, 500));
 
@@ -1564,17 +1892,17 @@
           await refreshHardwareState();
 
           if (isGateActive) {
-            showToast(`✅ 脉冲存储成功，固件已接管 ${target}%！`);
+            showToast(t('toastPulseOk', { target }));
           } else {
-            showToast(`⚠️ 脉冲后门控关闭且限值可能已被固件清零！建议切换为【持续锁定守护】模式。`);
-            logConsole(`[-] 脉冲模式失败: 原厂值恢复后，固件关闭了控制回路并清空了限值。请改用持续锁定守护法！\n`);
+            showToast(t('toastPulseWarn'));
+            logConsole(t('logPulseFail'));
           }
         }
 
         savePluginStorage();
       } catch (err) {
-        logConsole(`[FAIL] 执行过程发生异常: ${err.message}`);
-        alert(`设定限充失败: ${err.message}`);
+        logConsole(t('logApplyFail', { err: err.message }));
+        alert(t('alertApplyFail', { err: err.message }));
       } finally {
         showProgress(false);
         setBusy(false);
@@ -1585,8 +1913,8 @@
     async function triggerCancelLimit() {
       if (STATE.isBusy) return;
       setBusy(true);
-      logConsole(`=== 开始执行取消限充 (恢复充满 100%) ===`);
-      showProgress(true, '1/3: 停止守护心跳并清零目标上限...', 20);
+      logConsole(t('logCancelStart'));
+      showProgress(true, t('stepCancel1'), 20);
 
       try {
         // 1. 停止常驻心跳
@@ -1595,22 +1923,22 @@
 
         // 2. 清零实时上限 0x07B9
         await ecWrite(STATE.limitReg, 0);
-        logConsole(`[1/3] 写入 0x07B9 = 0 (清零实时上限)`);
+        logConsole(t('logCancel1'));
 
         // 3. 将平台码安全还原回出厂值
-        showProgress(true, '2/3: 还原主板出厂平台码...', 60);
+        showProgress(true, t('stepCancel2'), 60);
         const restoreVal = (STATE.origPlat === 4 || STATE.origPlat === 5 || !STATE.origPlat) ? 0x07 : STATE.origPlat;
         await ecWrite(STATE.gateReg, restoreVal);
-        logConsole(`[2/3] 写入 0x07C3 = 0x${restoreVal.toString(16).toUpperCase().padStart(2, '0')} (出厂原码)`);
+        logConsole(t('logCancel2', { val: restoreVal.toString(16).toUpperCase().padStart(2, '0') }));
 
         // 4. 等待固件关闭控制回路
-        showProgress(true, '3/3: 验证回路关闭状态...', 90);
+        showProgress(true, t('stepCancel3'), 90);
         await new Promise((r) => setTimeout(r, 600));
 
         await refreshHardwareState();
         showProgress(false);
-        showToast('✅ 已取消限充，恢复原厂充满行为！');
-        logConsole(`=== 限充已成功解除！电池将充满至 100% ===\n`);
+        showToast(t('toastCancelOk'));
+        logConsole(t('logCancelOk'));
 
         STATE.currentTarget = 100;
         document.getElementById('targetSlider').value = 100;
@@ -1618,8 +1946,8 @@
         updatePresetCapsules(100);
         savePluginStorage();
       } catch (err) {
-        logConsole(`[FAIL] 取消过程异常: ${err.message}`);
-        alert(`取消限充失败: ${err.message}`);
+        logConsole(t('logCancelFail', { err: err.message }));
+        alert(t('alertCancelFail', { err: err.message }));
       } finally {
         showProgress(false);
         setBusy(false);
@@ -1628,7 +1956,7 @@
 
     // --- 状态自检与通道探测 ---
     async function runSelfProbe() {
-      logConsole('=== 开始执行底层硬件通道深度自检 ===');
+      logConsole(t('logSelfProbeStart'));
       try {
         const vPid = await ecRead(1856).catch(() => null);  // 0x0740 Project ID
         const vRom = await ecRead(1904).catch(() => null);  // 0x0770 ROM ID[0]
@@ -1640,31 +1968,78 @@
         const limVal = vLim !== null ? (vLim & 0x7f) : 0;
         const isReached = vLim !== null ? ((vLim >> 7) & 1) : 0;
 
+        const platDesc = vPlat === 4 ? t('probePlat04') : vPlat === 5 ? t('probePlat05') : t('probePlatClosed');
         const report = `
-[+] 硬件寄存器状态快照:
-    - Project ID (0x0740) : 0x${(vPid || 0).toString(16).toUpperCase().padStart(2, '0')} (同方/Uniwill 模具)
+${t('probeSnapTitle')}
+    - Project ID (0x0740) : 0x${(vPid || 0).toString(16).toUpperCase().padStart(2, '0')} ${t('probeTongfang')}
     - ROM ID[0]  (0x0770) : 0x${(vRom || 0).toString(16).toUpperCase().padStart(2, '0')}
-    - Platform   (0x07C3) : 0x${(vPlat || 0).toString(16).toUpperCase().padStart(2, '0')} ${vPlat === 4 ? '(已开门 0x04)' : vPlat === 5 ? '(已开门 0x05)' : '(原厂关闭)'}
-    - Live Limit (0x07B9) : ${limVal}% (已达上限标记bit7=${isReached})
-    - Gate Status(0x0742) : 0x${(vGate || 0).toString(16).toUpperCase().padStart(2, '0')} (bit2控制回路=${bit2 === 1 ? '已激活' : '未开启'})
+    - Platform   (0x07C3) : 0x${(vPlat || 0).toString(16).toUpperCase().padStart(2, '0')} ${platDesc}
+    - Live Limit (0x07B9) : ${limVal}% (${t('probeReachedMark')}${isReached})
+    - Gate Status(0x0742) : 0x${(vGate || 0).toString(16).toUpperCase().padStart(2, '0')} (${t('probeLoopLabel')}${bit2 === 1 ? t('probeBitOn') : t('probeBitOff')})
         `;
         logConsole(report);
 
-        let diagMsg = `Project ID: 0x${(vPid || 0).toString(16).toUpperCase()} | 门控bit2: ${bit2}`;
+        let diagMsg = `Project ID: 0x${(vPid || 0).toString(16).toUpperCase()} | Gate bit2: ${bit2}`;
         if (bit2 === 1) {
-          diagMsg += `\n✅ 当前限充回路正在工作中，电池将受限在 ${limVal}%。`;
+          diagMsg += t('probeDiagActive', { lim: limVal });
         } else {
-          diagMsg += `\nℹ️ 当前回路未开启，点击【写入并锁定生效】将自动探测开门 (0x04 优先)。`;
+          diagMsg += t('probeDiagInactive');
         }
         alert(diagMsg);
         await refreshHardwareState();
       } catch (e) {
-        logConsole(`[-] 通道探测失败: ${e.message}`);
-        alert(`通道探测失败，请确认控制台驱动已加载: ${e.message}`);
+        logConsole(t('logProbeErr', { err: e.message }));
+        alert(t('alertProbeErr', { err: e.message }));
       }
     }
 
     // --- 状态刷新 ---
+    function renderHardwareState(vLim, vGate, vPlat) {
+      if (vPlat !== null && vPlat !== undefined) {
+        document.getElementById('statPlatformVal').textContent = `0x${vPlat.toString(16).toUpperCase().padStart(2, '0')}`;
+        const pDesc = document.getElementById('statPlatformDesc');
+        if (vPlat === 4) {
+          pDesc.textContent = t('statPlatLocked04');
+          pDesc.style.color = 'var(--status-ok)';
+        } else if (vPlat === 5) {
+          pDesc.textContent = t('statPlatLocked05');
+          pDesc.style.color = 'var(--status-ok)';
+        } else {
+          pDesc.textContent = t('statPlatStandby', { val: `0x${vPlat.toString(16).toUpperCase().padStart(2, '0')}` });
+          pDesc.style.color = 'var(--text-dim)';
+        }
+      }
+
+      if (vGate !== null && vGate !== undefined) {
+        const isGateActive = ((vGate >> STATE.statusBit) & 1) === 1;
+        const gateValEl = document.getElementById('statGateVal');
+        gateValEl.textContent = isGateActive ? t('statGateStatusActive') : t('statGateStatusInactive');
+        gateValEl.style.color = isGateActive ? 'var(--status-ok)' : 'var(--text-dim)';
+        document.getElementById('statGateDot').className = `indicator-dot ${isGateActive ? 'active' : ''}`;
+        document.getElementById('statGateDetail').textContent = isGateActive ? t('statGateActive') : t('statGateOff');
+      }
+
+      if (vLim !== null && vLim !== undefined) {
+        const limitNum = vLim & 0x7f;
+        const isReached = (vLim & 0x80) !== 0;
+        if (limitNum > 0 && limitNum <= 100) {
+          document.getElementById('statLimitVal').textContent = limitNum;
+          document.getElementById('statLimitUnit').textContent = '%';
+          document.getElementById('statLimitDesc').textContent = isReached ? t('statLimitReached') : t('statLimitControlled');
+          if (!STATE._hasLoadedStorage && limitNum < 100) {
+            STATE.currentTarget = limitNum;
+            document.getElementById('targetSlider').value = limitNum;
+            document.getElementById('targetDisplay').textContent = limitNum;
+            updatePresetCapsules(limitNum);
+          }
+        } else {
+          document.getElementById('statLimitVal').textContent = t('statLimitNoneVal');
+          document.getElementById('statLimitUnit').textContent = '';
+          document.getElementById('statLimitDesc').textContent = t('statLimitFull');
+        }
+      }
+    }
+
     async function refreshHardwareState() {
       try {
         const [vLim, vGate, vPlat] = await Promise.all([
@@ -1672,52 +2047,29 @@
           ecRead(STATE.statusReg).catch(() => null),
           ecRead(STATE.gateReg).catch(() => null),
         ]);
-
-        if (vPlat !== null) {
-          document.getElementById('statPlatformVal').textContent = `0x${vPlat.toString(16).toUpperCase().padStart(2, '0')}`;
-          const pDesc = document.getElementById('statPlatformDesc');
-          if (vPlat === 4) {
-            pDesc.textContent = '● 0x04 门控锁定中 (工作站/轻薄/现代通用)';
-            pDesc.style.color = 'var(--status-ok)';
-          } else if (vPlat === 5) {
-            pDesc.textContent = '● 0x05 门控锁定中 (游戏本专属)';
-            pDesc.style.color = 'var(--status-ok)';
-          } else {
-            pDesc.textContent = `出厂待命 (0x${vPlat.toString(16).toUpperCase().padStart(2, '0')})`;
-            pDesc.style.color = 'var(--text-dim)';
-          }
-        }
-
-        if (vGate !== null) {
-          const isGateActive = ((vGate >> STATE.statusBit) & 1) === 1;
-          const gateValEl = document.getElementById('statGateVal');
-          gateValEl.textContent = isGateActive ? '工作中' : '未激活';
-          gateValEl.style.color = isGateActive ? 'var(--status-ok)' : 'var(--text-dim)';
-          document.getElementById('statGateDot').className = `indicator-dot ${isGateActive ? 'active' : ''}`;
-          document.getElementById('statGateDetail').textContent = isGateActive ? 'bit2=1 固件控制环路工作中' : 'bit2=0 无硬件限制 (充至100%)';
-        }
-
-        if (vLim !== null) {
-          const limitNum = vLim & 0x7f;
-          const isReached = (vLim & 0x80) !== 0;
-          if (limitNum > 0 && limitNum <= 100) {
-            document.getElementById('statLimitVal').textContent = limitNum;
-            document.getElementById('statLimitUnit').textContent = '%';
-            document.getElementById('statLimitDesc').textContent = isReached ? '已达上限，停止充电中' : '硬件受控中，接近目标将停充';
-            if (!STATE._hasLoadedStorage && limitNum < 100) {
-              STATE.currentTarget = limitNum;
-              document.getElementById('targetSlider').value = limitNum;
-              document.getElementById('targetDisplay').textContent = limitNum;
-              updatePresetCapsules(limitNum);
-            }
-          } else {
-            document.getElementById('statLimitVal').textContent = '未限制';
-            document.getElementById('statLimitUnit').textContent = '';
-            document.getElementById('statLimitDesc').textContent = '电池将持续充至 100%';
-          }
-        }
+        STATE._lastHardware = { vLim, vGate, vPlat };
+        renderHardwareState(vLim, vGate, vPlat);
       } catch (e) {
-        console.warn('刷新硬件状态异常:', e);
+        console.warn('Refresh hardware state error:', e);
+      }
+    }
+
+    function renderPowerState(isAc, isCharging) {
+      STATE._lastPower = { isAc, isCharging };
+      document.getElementById('statAcPill').textContent = isAc ? t('statAcConnected') : t('statOnBattery');
+
+      const chargeDot = document.getElementById('statChargeDot');
+      const chargeText = document.getElementById('statChargeText');
+
+      if (!isAc) {
+        chargeDot.className = 'indicator-dot';
+        chargeText.textContent = t('statDischarging');
+      } else if (isCharging) {
+        chargeDot.className = 'indicator-dot active';
+        chargeText.textContent = t('statCharging');
+      } else {
+        chargeDot.className = 'indicator-dot warn';
+        chargeText.textContent = t('statNotCharging');
       }
     }
 
@@ -1732,21 +2084,7 @@
         ? Boolean(data.is_ac_online)
         : (isCharging || (data.is_dc_online !== false));
 
-      document.getElementById('statAcPill').textContent = isAc ? '🔌 外部适配器已连接' : '🔋 电池供电中';
-
-      const chargeDot = document.getElementById('statChargeDot');
-      const chargeText = document.getElementById('statChargeText');
-
-      if (!isAc) {
-        chargeDot.className = 'indicator-dot';
-        chargeText.textContent = '放电中 (使用电池)';
-      } else if (isCharging) {
-        chargeDot.className = 'indicator-dot active';
-        chargeText.textContent = '正在充电中...';
-      } else {
-        chargeDot.className = 'indicator-dot warn';
-        chargeText.textContent = '未充电 (已达上限或满电)';
-      }
+      renderPowerState(isAc, isCharging);
     }
 
     function initBatteryProbe() {
@@ -1775,20 +2113,7 @@
       const isDischarging = (battery.dischargingTime < Infinity) && !isCharging;
       const isAc = isCharging || !isDischarging;
 
-      document.getElementById('statAcPill').textContent = isAc ? '🔌 外部适配器已连接' : '🔋 电池供电中';
-
-      const chargeDot = document.getElementById('statChargeDot');
-      const chargeText = document.getElementById('statChargeText');
-      if (!isAc) {
-        chargeDot.className = 'indicator-dot';
-        chargeText.textContent = '放电中 (使用电池)';
-      } else if (isCharging) {
-        chargeDot.className = 'indicator-dot active';
-        chargeText.textContent = '正在充电中...';
-      } else {
-        chargeDot.className = 'indicator-dot warn';
-        chargeText.textContent = '未充电 (已达上限或满电)';
-      }
+      renderPowerState(isAc, isCharging);
     }
 
     function showProgress(visible, text = '', pct = 0) {
@@ -1828,14 +2153,15 @@
       };
       const text = JSON.stringify(exportData, null, 2);
       navigator.clipboard.writeText(text).then(() => {
-        showToast('📋 已复制当前机型调优参数到剪贴板！');
+        showToast(t('toastCopied'));
       }).catch(() => {
-        prompt('请复制以下配置 JSON：', text);
+        prompt(t('promptCopy'), text);
       });
     }
 
     // --- 初始化监听 ---
     window.addEventListener('DOMContentLoaded', async () => {
+      await initHostLocale();
       initBatteryProbe();
       await loadPluginStorage();
       await refreshHardwareState();

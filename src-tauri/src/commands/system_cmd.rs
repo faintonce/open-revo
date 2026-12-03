@@ -775,6 +775,7 @@ pub fn apply_locale_change(code: String, app: Option<&tauri::AppHandle>) -> Resu
     let locales = crate::system::i18n::list_available_locales();
 
     crate::system::slint_window::sync::sync_slint_i18n_tokens(None);
+    crate::system::slint_window::sync::sync_slint_plugins_state();
     crate::system::slint_window::sync::sync_slint_lighting_state();
     crate::system::slint_window::sync::sync_slint_tuning_state();
     crate::system::slint_window::sync::sync_slint_power_targets(cfg.power_mode);
@@ -979,12 +980,21 @@ pub struct CustomPluginItem {
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
+pub struct PluginLocaleEntry {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub tab_title: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
 pub struct RawPluginManifest {
     pub id: Option<String>,
     pub name: Option<String>,
     pub version: Option<String>,
     pub author: Option<String>,
     pub description: Option<String>,
+    #[serde(default)]
+    pub i18n: Option<std::collections::HashMap<String, PluginLocaleEntry>>,
     #[serde(default, alias = "type", alias = "plugin_type")]
     pub plugin_type: Option<String>,
     pub entry: Option<String>,
@@ -1413,12 +1423,34 @@ pub fn get_custom_plugins() -> Result<Vec<CustomPluginItem>, String> {
                                     "service".to_string()
                                 };
 
-                                let tab_cfg = manifest.tab.clone().or_else(|| {
+                                let locale_entry = manifest.i18n.as_ref().and_then(|map| {
+                                    let loc_lower = cfg.locale.trim().to_lowercase();
+                                    let lang_prefix = loc_lower.split(['-', '_']).next().unwrap_or("");
+                                    map.iter()
+                                        .find(|(k, _)| k.trim().to_lowercase() == loc_lower)
+                                        .or_else(|| map.iter().find(|(k, _)| k.trim().to_lowercase() == lang_prefix))
+                                        .map(|(_, v)| v)
+                                });
+                                let localized_name = locale_entry
+                                    .and_then(|e| e.name.clone())
+                                    .or_else(|| manifest.name.clone());
+                                let localized_desc = locale_entry
+                                    .and_then(|e| e.description.clone())
+                                    .or_else(|| manifest.description.clone());
+                                let localized_tab_title = locale_entry
+                                    .and_then(|e| e.tab_title.clone().or_else(|| e.name.clone()));
+
+                                let tab_cfg = manifest.tab.clone().map(|mut tc| {
+                                    if let Some(ref tt) = localized_tab_title {
+                                        tc.title = Some(tt.clone());
+                                    }
+                                    tc
+                                }).or_else(|| {
                                     if has_tab {
                                         Some(PluginTabConfig {
                                             entry: manifest.entry.clone(),
                                             plugin_type: manifest.plugin_type.clone(),
-                                            title: manifest.name.clone(),
+                                            title: localized_name.clone(),
                                             icon: None,
                                         })
                                     } else {
@@ -1451,10 +1483,10 @@ pub fn get_custom_plugins() -> Result<Vec<CustomPluginItem>, String> {
 
                                 list.push(CustomPluginItem {
                                     id: id.clone(),
-                                    name: manifest.name.unwrap_or_else(|| dir_name.clone()),
+                                    name: localized_name.unwrap_or_else(|| dir_name.clone()),
                                     version: manifest.version.unwrap_or_else(|| "1.0.0".into()),
                                     author: manifest.author.unwrap_or_else(|| "第三方开发者".into()),
-                                    description: manifest.description.unwrap_or_else(|| "无插件描述".into()),
+                                    description: localized_desc.unwrap_or_else(|| "无插件描述".into()),
                                     plugin_type,
                                     enabled,
                                     dir_name: dir_name.clone(),
