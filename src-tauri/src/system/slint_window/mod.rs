@@ -92,6 +92,7 @@ pub fn ensure_slint_main_process(app: Option<&AppHandle>) {
                         "gpu_mode": effective_gpu_mode,
                         "is_tri_mode": is_tri_mode,
                         "is_safety_locked": gpu_caps.is_safety_locked,
+                        "user_unlocked": cfg.allow_experimental_igpu_only,
                         "is_intel": is_intel,
                         "igpu_lock_reason": gpu_caps.reason_igpu_unsupported.unwrap_or_default(),
                         "refresh_rate": cfg.refresh_rate,

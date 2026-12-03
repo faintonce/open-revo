@@ -1,0 +1,180 @@
+import { AppTheme } from "../../theme.slint";
+import { AppI18n } from "../../i18n.slint";
+
+// 核显模式解锁确认弹窗
+// 从 MUX 卡片的锁定徽标点开：解锁需要勾选风险确认；已解锁时同一入口用于回锁。
+// 颜色全部走 AppTheme token，跟随明暗主题，不写死具体色值。
+export component IgpuUnlockModal inherits Rectangle {
+    in-out property <bool> unlocking: true;
+    in-out property <string> lock_reason: "";
+    in-out property <bool> risk_confirmed: false;
+
+    callback cancel();
+    callback confirm(bool);
+
+    background: #00000080;
+    TouchArea { }
+
+    Rectangle {
+        width: 470px;
+        height: root.unlocking ? 292px : 208px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: AppTheme.is_light ? #ffffff : AppTheme.surface_card;
+        border-radius: 10px;
+        border-width: 1px;
+        border-color: root.unlocking ? AppTheme.accent_gold : AppTheme.accent_active;
+        clip: true;
+
+        VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+
+            // 标题
+            HorizontalLayout {
+                height: 22px;
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../../assets/icons/lock.svg");
+                        width: 18px;
+                        height: 18px;
+                        colorize: root.unlocking ? AppTheme.accent_gold : AppTheme.accent_active;
+                    }
+                }
+                Text {
+                    text: root.unlocking ? AppI18n.tr(AppI18n.rev, "gpu.unlock_title") : AppI18n.tr(AppI18n.rev, "gpu.relock_title");
+                    font-size: 14px;
+                    font-weight: 800;
+                    color: AppTheme.text_primary;
+                    vertical-alignment: center;
+                }
+            }
+
+            // 原因 / 说明
+            Text {
+                text: root.lock_reason != "" ? root.lock_reason : AppI18n.tr(AppI18n.rev, "gpu.unlock_reason_fallback");
+                font-size: 11px;
+                color: AppTheme.text_secondary;
+                wrap: word-wrap;
+                height: 44px;
+            }
+
+            // 风险确认（仅解锁时出现）：只有勾选框，勾上以后用对勾表示，不铺底色
+            if root.unlocking : VerticalLayout {
+                spacing: 6px;
+
+                HorizontalLayout {
+                    height: 30px;
+                    spacing: 8px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 18px;
+                            height: 18px;
+                            border-radius: 3px;
+                            border-width: 1px;
+                            border-color: root.risk_confirmed ? AppTheme.accent_gold : AppTheme.border_medium;
+                            background: transparent;
+
+                            // 使用项目内 SVG 图标，不依赖字体是否包含勾号字形
+                            if root.risk_confirmed : Image {
+                                source: @image-url("../../assets/icons/check.svg");
+                                width: 14px;
+                                height: 14px;
+                                colorize: AppTheme.accent_gold;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                            }
+
+                            check_box := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.risk_confirmed = !root.risk_confirmed; }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: AppI18n.tr(AppI18n.rev, "gpu.unlock_checkbox");
+                        font-size: 10.5px;
+                        color: AppTheme.text_secondary;
+                        wrap: word-wrap;
+                        vertical-stretch: 1;
+
+                        check_label := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.risk_confirmed = !root.risk_confirmed; }
+                        }
+                    }
+                }
+
+                // 告诉用户回锁的位置
+                Text {
+                    text: AppI18n.tr(AppI18n.rev, "gpu.unlock_settings_hint");
+                    font-size: 10px;
+                    color: AppTheme.text_muted;
+                    wrap: word-wrap;
+                }
+            }
+
+            // 按钮
+            HorizontalLayout {
+                height: 32px;
+                spacing: 8px;
+                alignment: end;
+
+                // 取消
+                Rectangle {
+                    width: 78px;
+                    border-radius: 6px;
+                    background: cancel_btn.has-hover ? AppTheme.surface_pill : transparent;
+                    border-width: 1px;
+                    border-color: AppTheme.border_subtle;
+
+                    cancel_btn := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.cancel(); }
+                    }
+
+                    Text {
+                        text: AppI18n.tr(AppI18n.rev, "common.cancel");
+                        font-size: 11.5px;
+                        color: AppTheme.text_secondary;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                // 确认
+                Rectangle {
+                    width: 128px;
+                    border-radius: 6px;
+                    background: root.unlocking
+                        ? (ok_btn.has-hover ? AppTheme.accent_gold.darker(0.12) : AppTheme.accent_gold)
+                        : (ok_btn.has-hover ? AppTheme.accent_active.darker(0.12) : AppTheme.accent_active);
+                    border-width: 1px;
+                    border-color: root.unlocking ? AppTheme.accent_gold : AppTheme.accent_active;
+
+                    ok_btn := TouchArea {
+                        mouse-cursor: pointer;
+                        enabled: !root.unlocking || root.risk_confirmed;
+                        clicked => { root.confirm(root.unlocking); }
+                    }
+
+                    Text {
+                        text: root.unlocking
+                            ? AppI18n.tr(AppI18n.rev, "gpu.unlock_confirm")
+                            : AppI18n.tr(AppI18n.rev, "gpu.relock_confirm");
+                        font-size: 11.5px;
+                        font-weight: 700;
+                        color: root.unlocking ? AppTheme.bg_root : AppTheme.tag_brand_text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -404,6 +404,7 @@ pub fn sync_slint_display_state() {
         "is_thin_and_light": is_thin_and_light,
         "is_tri_mode": is_tri_mode,
         "is_safety_locked": caps.is_safety_locked,
+        "user_unlocked": cfg.allow_experimental_igpu_only,
         "is_intel": is_intel,
         "igpu_lock_reason": caps.reason_igpu_unsupported.unwrap_or_default(),
         "tuning_enabled": tuning_state.enabled,
