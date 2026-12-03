@@ -19,6 +19,7 @@ export component DashboardSystemView inherits Rectangle {
     // 2. Unlock Battery Limit
     in-out property <bool> unlock_battery_limit: false;
     in-out property <bool> user_unlocked: false;
+    in-out property <string> igpu_lock_reason: "";
     in-out property <bool> show_igpu_unlock_confirm: false;
     in-out property <bool> show_unlock_battery_confirm: false;
     in-out property <bool> toggling_unlock_battery: false;
@@ -163,7 +164,7 @@ export component DashboardSystemView inherits Rectangle {
     // =========================================================================
     if root.show_igpu_unlock_confirm: IgpuUnlockModal {
         unlocking: true;
-        lock_reason: "";
+        lock_reason: root.igpu_lock_reason;
         cancel => { root.show_igpu_unlock_confirm = false; }
         confirm(unlock) => {
             root.show_igpu_unlock_confirm = false;

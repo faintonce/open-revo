@@ -1310,6 +1310,7 @@ export component FullDashboard inherits Rectangle {
 
                 unlock_battery_limit: root.unlock_battery_limit;
                 user_unlocked: root.user_unlocked;
+                igpu_lock_reason: root.igpu_lock_reason;
                 toggle_igpu_unlock(en) => { root.unlock_igpu(en); }
                 show_unlock_battery_confirm <=> root.show_unlock_battery_confirm;
                 toggling_unlock_battery: root.toggling_unlock_battery;
