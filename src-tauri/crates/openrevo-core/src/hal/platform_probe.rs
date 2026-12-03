@@ -26,9 +26,55 @@ pub enum ChassisArchitectureTier {
 
 static DETECTED_TIER: OnceLock<ChassisArchitectureTier> = OnceLock::new();
 
+/// Optional operator override for chassis architecture signing.
+///
+/// A few boards report a SPI NVRAM signature that does not match their real EC architecture.
+/// Example: the Intel NUC X15 `LAPKC71E` (i7-11800H + RTX 3060, GM5T/GK5T family) exposes a
+/// short or unreadable `UniWillVariable` payload, so it gets signed as `LegacyPascalTuring`.
+/// That signature disables RamFan1p5 (16-point EC RAM fan table) injection and forces the
+/// legacy 10/20-series mode codes, even though the EC does implement RamFan1p5.
+///
+/// Set the `OPENREVO_CHASSIS_TIER` environment variable before launch to force a tier:
+/// `legacy` | `pascal`, `ampere` | `dualmode`, `ada` | `40`, `blackwell` | `50`,
+/// `declarative` | `ultrabook`, or `unknown`. Anything else is ignored with a warning.
+fn chassis_tier_override() -> Option<ChassisArchitectureTier> {
+    let raw = std::env::var("OPENREVO_CHASSIS_TIER").ok()?;
+    let tier = match raw.trim().to_ascii_lowercase().as_str() {
+        "legacy" | "pascal" | "turing" | "10" | "16" | "20" => {
+            ChassisArchitectureTier::LegacyPascalTuring
+        }
+        "ampere" | "dualmode" | "dual_mode" | "30" => ChassisArchitectureTier::DualModeAmpere,
+        "ada" | "modern" | "40" => ChassisArchitectureTier::ModernAda,
+        "blackwell" | "nextgen" | "next_gen" | "50" => ChassisArchitectureTier::NextGenBlackwell,
+        "declarative" | "ultrabook" | "manifest" => {
+            ChassisArchitectureTier::DeclarativeOrUltrabook
+        }
+        "unknown" => ChassisArchitectureTier::Unknown,
+        other => {
+            crate::log_warn!(
+                "PLATFORM_PROBE",
+                "OPENREVO_CHASSIS_TIER='{}' is not a known tier, ignoring override",
+                other
+            );
+            return None;
+        }
+    };
+    crate::log_warn!(
+        "PLATFORM_PROBE",
+        "OPENREVO_CHASSIS_TIER override active: chassis tier forced to {:?} (hardware signature ignored)",
+        tier
+    );
+    Some(tier)
+}
+
 /// Centrally determines and signs the authoritative Chassis Architecture Tier based on SPI Flash NVRAM & Channel Truth.
 pub fn get_chassis_architecture_tier() -> ChassisArchitectureTier {
     *DETECTED_TIER.get_or_init(|| {
+        // Step 0: Explicit operator override (diagnostics / mis-signed hardware)
+        if let Some(forced) = chassis_tier_override() {
+            return forced;
+        }
+
         // Step 1: Declarative Manifest Contract Priority (Level 0 Architecture)
         if crate::hal::declarative::load_matched_manifest().is_some() {
             crate::log_info!("PLATFORM_PROBE", "Chassis Tier signed: Declarative Manifest Matched");
