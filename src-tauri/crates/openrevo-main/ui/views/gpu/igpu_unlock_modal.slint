@@ -17,7 +17,7 @@ export component IgpuUnlockModal inherits Rectangle {
 
     Rectangle {
         width: 470px;
-        height: root.unlocking ? 290px : 210px;
+        height: root.unlocking ? 292px : 208px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         background: AppTheme.is_light ? #ffffff : AppTheme.surface_card;
@@ -58,7 +58,7 @@ export component IgpuUnlockModal inherits Rectangle {
                 font-size: 11px;
                 color: AppTheme.text_secondary;
                 wrap: word-wrap;
-                vertical-stretch: 1;
+                height: 44px;
             }
 
             // 风险确认（仅解锁时出现）：只有勾选框，勾上以后用对勾表示，不铺底色
@@ -79,16 +79,14 @@ export component IgpuUnlockModal inherits Rectangle {
                             border-color: root.risk_confirmed ? AppTheme.accent_gold : AppTheme.border_medium;
                             background: transparent;
 
-                            // 对勾始终存在，未勾选时为空串：避免条件元素导致的排版/绘制问题
-                            Text {
-                                width: 100%;
-                                height: 100%;
-                                text: root.risk_confirmed ? "✓" : "";
-                                font-size: 13px;
-                                font-weight: 800;
-                                color: AppTheme.accent_gold;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                            // 使用项目内 SVG 图标，不依赖字体是否包含勾号字形
+                            if root.risk_confirmed : Image {
+                                source: @image-url("../../assets/icons/check.svg");
+                                width: 14px;
+                                height: 14px;
+                                colorize: AppTheme.accent_gold;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
                             }
 
                             check_box := TouchArea {
