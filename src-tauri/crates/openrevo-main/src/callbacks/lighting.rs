@@ -1,5 +1,20 @@
+use slint::Model;
 use crate::ipc;
 use crate::MainWindow;
+
+fn kb_cycle_color_hex(c: &slint::Color) -> String {
+    format!("#{:02X}{:02X}{:02X}", c.red(), c.green(), c.blue())
+}
+
+fn default_kb_cycle_colors() -> Vec<slint::Color> {
+    [
+        [0xD3, 0x06, 0x07], [0xD5, 0x5B, 0x0A], [0xD4, 0xA9, 0x06],
+        [0x05, 0xD3, 0x08], [0x07, 0x09, 0xD6], [0xD3, 0x08, 0xD6],
+    ]
+    .iter()
+    .map(|[r, g, b]| slint::Color::from_argb_encoded(0xFF00_0000 | ((*r as u32) << 16) | ((*g as u32) << 8) | *b as u32))
+    .collect()
+}
 
 pub fn register(window: &MainWindow, ui_weak: slint::Weak<MainWindow>) {
     window.on_kbd_effect_cycled(move || {
@@ -264,6 +279,35 @@ pub fn register(window: &MainWindow, ui_weak: slint::Weak<MainWindow>) {
                 "color": hex.as_str(),
             }));
         }
+    });
+
+    let ui_cb = ui_weak.clone();
+    window.on_set_kb_cycle_color(move |idx, color| {
+        if let Some(ui) = ui_cb.upgrade() {
+            let i = idx.max(0) as usize;
+            let mut colors: Vec<slint::Color> = ui.get_kb_cycle_colors().iter().collect();
+            if colors.len() != 6 { colors = default_kb_cycle_colors(); }
+            if i < colors.len() {
+                colors[i] = color;
+                let hex: Vec<String> = colors.iter().map(kb_cycle_color_hex).collect();
+                ui.set_kb_cycle_colors(slint::ModelRc::new(slint::VecModel::from(colors)));
+                ipc::send_action_to_host("set_keyboard_cycle_colors", serde_json::json!({ "colors": hex }));
+            }
+        }
+    });
+
+    let ui_cb = ui_weak.clone();
+    window.on_reset_kb_cycle_colors(move || {
+        if let Some(ui) = ui_cb.upgrade() {
+            let colors = default_kb_cycle_colors();
+            let hex: Vec<String> = colors.iter().map(kb_cycle_color_hex).collect();
+            ui.set_kb_cycle_colors(slint::ModelRc::new(slint::VecModel::from(colors)));
+            ipc::send_action_to_host("set_keyboard_cycle_colors", serde_json::json!({ "colors": hex }));
+        }
+    });
+
+    window.on_request_kb_cycle_colors(move || {
+        ipc::send_action_to_host("request_keyboard_cycle_colors", serde_json::json!({}));
     });
 
     // Custom BRFX Script Callbacks

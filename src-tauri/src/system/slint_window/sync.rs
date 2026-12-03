@@ -569,7 +569,21 @@ pub fn sync_slint_switches_state() {
     }));
 }
 
+pub fn sync_slint_cycle_palette() {
+    let colors = crate::driver::lighting::get_ec_cycle_colors();
+    let colors: Vec<String> = colors.iter().map(|[r, g, b]| format!("#{:02X}{:02X}{:02X}", r, g, b)).collect();
+    send_slint_ipc_message(serde_json::json!({
+        "action": "sync_lighting_cycle_colors",
+        "colors": colors,
+    }));
+}
+
 pub fn sync_slint_lighting_state() {
+    let cfg = crate::system::config::load_config();
+    if !cfg.kb_cycle_colors.is_empty() {
+        let colors: Vec<[u8; 3]> = cfg.kb_cycle_colors.iter().filter_map(|v| crate::driver::lighting::parse_hex_rgb(v)).collect();
+        if colors.len() == 6 { crate::driver::lighting::set_ec_cycle_colors(colors); }
+    }
     let lm = crate::driver::ite_lighting::get_global_lighting();
     let st = lm.state.lock().clone();
     if st.kb_engine == "custom" {
@@ -652,6 +666,7 @@ pub fn sync_slint_lighting_state() {
         "base_ambient": status.detected_baseline.ambient,
         "base_logo": status.detected_baseline.logo,
     }));
+    sync_slint_cycle_palette();
 }
 
 pub fn sync_slint_water_state(opt_cpu: Option<i32>, opt_gpu: Option<i32>) {

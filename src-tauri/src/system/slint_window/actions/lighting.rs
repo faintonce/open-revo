@@ -161,6 +161,47 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
             sync_slint_lighting_state();
             true
         }
+        "request_keyboard_cycle_colors" => {
+            super::super::sync::sync_slint_cycle_palette();
+            true
+        }
+        "set_keyboard_cycle_colors" => {
+            let Some(items) = val.get("colors").and_then(|v| v.as_array()) else { return true; };
+            let colors: Vec<[u8; 3]> = items
+                .iter()
+                .filter_map(|v| v.as_str())
+                .filter_map(crate::driver::lighting::parse_hex_rgb)
+                .collect();
+            if colors.len() != 6 {
+                crate::log_warn!("LIGHTING", "Ignoring invalid single-zone cycle palette (expected six RGB colors)");
+                return true;
+            }
+            crate::driver::lighting::set_ec_cycle_colors(colors.clone());
+            let mut cfg = crate::system::config::load_config();
+            cfg.kb_cycle_colors = colors.iter().map(|[r, g, b]| format!("#{:02X}{:02X}{:02X}", r, g, b)).collect();
+            crate::system::config::save_config(&cfg);
+            let st = global_lm.state.lock().clone();
+            if st.kb_enabled && st.kb_effect == 4 {
+                let _ = crate::commands::lighting_cmd::apply_keyboard_lighting_internal(
+                    app,
+                    true,
+                    4,
+                    st.kb_brightness,
+                    st.kb_speed,
+                    st.kb_direction,
+                    st.kb_color.clone(),
+                    Some("hardware".to_string()),
+                    Some(st.kb_fps),
+                    None,
+                    None,
+                    None,
+                    None,
+                    &global_lm,
+                );
+            }
+            super::super::sync::sync_slint_cycle_palette();
+            true
+        }
         "apply_keyboard_lighting_patch" => {
             let enabled = val.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
             let effect = val.get("effect").and_then(|v| v.as_i64()).unwrap_or(101) as u8;
