@@ -156,6 +156,17 @@ impl MechrevoHardwareHAL for DeclarativeHardwareDriver {
             ));
         }
 
+        // ITE PMC2 platforms (Xingyao 14) need the raw percentage path;
+        // collapsing to 100/80/60 here would discard user-selected values such as 90%.
+        if self.manifest.capabilities.battery_limit_mode.as_deref() == Some("ite_pmc2") {
+            let limit = match mode {
+                BatteryHealthMode::LongLife => 100u8,
+                BatteryHealthMode::Balance => 80u8,
+                BatteryHealthMode::Station => 60u8,
+            };
+            return self.set_battery_limit_percent(limit);
+        }
+
         // Native Tongfang ACPI channel support: bridge to MechrevoHALImpl
         if self.manifest.channels.values().any(|c| matches!(c, ChannelDef::AcpiIoctl { .. }))
             || crate::driver::wmi_ec::is_acpi_driver_available()
@@ -192,6 +203,47 @@ impl MechrevoHardwareHAL for DeclarativeHardwareDriver {
         }
 
         Ok(())
+    }
+
+    fn set_battery_limit_percent(&self, limit: u8) -> Result<(), HalError> {
+        if !self.manifest.capabilities.battery_charge_limit {
+            return Err(HalError::UnsupportedModel(
+                "Battery charge limit not supported on this model".to_string(),
+            ));
+        }
+
+        if self.manifest.capabilities.battery_limit_mode.as_deref() == Some("ite_pmc2") {
+            let mgr = crate::driver::bld_driver_mgr::BldDriverManager::get_or_init()
+                .map_err(HalError::DriverUnavailable)?;
+            let status = mgr
+                .pmc2_apply_charge_limit(limit)
+                .map_err(|e| HalError::RegisterAccessFailed(e))?;
+            crate::log_info!(
+                "DECLARATIVE_HAL",
+                "Applied ITE PMC2 charge limit {}% (T1={}%, T2={}%, enabled={})",
+                limit, status.t1, status.t2, status.enabled
+            );
+            return Ok(());
+        }
+
+        // Backward-compatible fallback for declarative models without raw threshold support.
+        self.set_battery_health(match limit {
+            l if l >= 95 => BatteryHealthMode::LongLife,
+            l if l <= 65 => BatteryHealthMode::Station,
+            _ => BatteryHealthMode::Balance,
+        })
+    }
+
+    fn get_battery_limit_status(&self) -> Option<BatteryLimitStatus> {
+        if self.manifest.capabilities.battery_limit_mode.as_deref() != Some("ite_pmc2") {
+            return None;
+        }
+        let mgr = crate::driver::bld_driver_mgr::BldDriverManager::get_or_init().ok()?;
+        mgr.pmc2_read_status().ok().map(|s| BatteryLimitStatus {
+            enabled: s.enabled,
+            t1: s.t1,
+            t2: s.t2,
+        })
     }
 
     fn set_fan_boost(&self, active: bool) -> Result<(), HalError> {

@@ -13,6 +13,9 @@ pub enum RawEcProtocol {
     GenericAcpiWmi,
     /// 4. ITE Dedicated RGB Lighting HID Direct Bus
     IteLightingBus,
+    /// 5. ITE IT5571 PMC2 battery-threshold transport (0x68/0x6C).
+    /// Address is packed as (command << 8) | data.
+    ItePmc2,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,6 +25,7 @@ enum RawEcProtocolKind {
     BldWmiMailbox,
     GenericAcpiWmi,
     IteLightingBus,
+    ItePmc2,
 }
 
 #[derive(Deserialize)]
@@ -48,6 +52,7 @@ impl Serialize for RawEcProtocol {
             RawEcProtocol::BldWmiMailbox => "BldWmiMailbox",
             RawEcProtocol::GenericAcpiWmi => "GenericAcpiWmi",
             RawEcProtocol::IteLightingBus => "IteLightingBus",
+            RawEcProtocol::ItePmc2 => "ItePmc2",
         };
         map.serialize_entry("type", name)?;
         map.end()
@@ -62,7 +67,9 @@ impl<'de> Deserialize<'de> for RawEcProtocol {
         let helper = RawEcProtocolHelper::deserialize(deserializer)?;
         let parse_str = |s: &str| -> Option<RawEcProtocol> {
             let lower = s.to_ascii_lowercase();
-            if lower.contains("tongfang") || lower == "direct" || lower == "ioctl" {
+            if lower.contains("pmc2") {
+                Some(RawEcProtocol::ItePmc2)
+            } else if lower.contains("tongfang") || lower == "direct" || lower == "ioctl" {
                 Some(RawEcProtocol::TongfangDirectEc)
             } else if lower.contains("bld") || lower.contains("baolongda") || lower.contains("jiaolong") {
                 Some(RawEcProtocol::BldWmiMailbox)
@@ -81,6 +88,7 @@ impl<'de> Deserialize<'de> for RawEcProtocol {
                 RawEcProtocolKind::BldWmiMailbox => Ok(RawEcProtocol::BldWmiMailbox),
                 RawEcProtocolKind::GenericAcpiWmi => Ok(RawEcProtocol::GenericAcpiWmi),
                 RawEcProtocolKind::IteLightingBus => Ok(RawEcProtocol::IteLightingBus),
+                RawEcProtocolKind::ItePmc2 => Ok(RawEcProtocol::ItePmc2),
             },
             RawEcProtocolHelper::StringFallback(s) => {
                 parse_str(&s).ok_or_else(|| serde::de::Error::custom(format!("Unknown RawEcProtocol string: '{}'", s)))
@@ -118,4 +126,5 @@ pub struct RawEcCapabilities {
     pub is_bld_mailbox_available: bool,
     pub is_generic_wmi_available: bool,
     pub is_ite_hid_available: bool,
+    pub is_ite_pmc2_available: bool,
 }

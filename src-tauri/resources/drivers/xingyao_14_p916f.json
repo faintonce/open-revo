@@ -18,6 +18,7 @@
     "water_cooling": false,
     "fan_custom_curve": false,
     "battery_charge_limit": true,
+    "battery_limit_mode": "ite_pmc2",
     "power_modes": ["office", "balance", "turbo"],
     "power_mode_watts": {
       "office": 20,
@@ -80,6 +81,14 @@
     "set_kb_sleep_timeout": {
       "always_on": [3, 12, 1, 0],
       "timeout_10s": [3, 12, 0, 0]
+    },
+    "set_battery_limit": {
+      "channel": "ite_pmc2",
+      "input": [242, "{val}"]
+    },
+    "get_battery_limit_status": {
+      "channel": "ite_pmc2",
+      "input": [241, 18]
     }
   },
   "guardrails": {

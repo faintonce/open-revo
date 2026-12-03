@@ -67,6 +67,7 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
             if let Some(mode) = val.get("mode").and_then(|v| v.as_str()) {
                 let limit = match mode {
                     "long_life" => 100,
+                    "balanced_90" => 90,
                     "station" => 60,
                     _ => 80,
                 };

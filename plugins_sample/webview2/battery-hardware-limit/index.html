@@ -875,6 +875,7 @@
               <option value="TongfangDirectEc">TongfangDirectEc (原厂直连)</option>
               <option value="GenericAcpiWmi">GenericAcpiWmi (ACPI 邮箱)</option>
               <option value="BldWmiMailbox">BldWmiMailbox (宝龙达双阈值)</option>
+              <option value="ItePmc2">ItePmc2 (星耀14 / ITE 双阈值)</option>
             </select>
           </div>
           <div class="lab-field">
@@ -1480,6 +1481,28 @@
         return;
       }
 
+      if (STATE.protocol === 'ItePmc2') {
+        setBusy(true);
+        showProgress(true, '通过 ITE PMC2 写入 T1/T2 并回读验证...', 60);
+        try {
+          await rpc('set_battery_limit', { limit: STATE.currentTarget });
+          const st = await rpc('get_battery_limit_status');
+          if (!st || !st.supported || st.error) throw new Error(st?.error || 'PMC2 不可用');
+          STATE.isLimitActive = st.enabled;
+          showProgress(false);
+          showToast(`✅ 已写入 ${st.effective_limit}% (T1=${st.t1}%, T2=${st.t2}%)`);
+          logConsole(`[+] ITE PMC2 生效: enabled=${st.enabled}, T1=${st.t1}%, T2=${st.t2}%\n`);
+          await refreshHardwareState();
+        } catch (e) {
+          showProgress(false);
+          showToast(`❌ PMC2 写入失败: ${e.message}`);
+          logConsole(`[-] ITE PMC2 写入失败: ${e.message}\n`);
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
+
       setBusy(true);
       const target = STATE.currentTarget;
       logConsole(`=== 开始执行限充设定: 目标值 = ${target}%, 模式 = ${STATE.mode} ===`);
@@ -1584,6 +1607,23 @@
     // --- 取消限充 (恢复充满 100%) ---
     async function triggerCancelLimit() {
       if (STATE.isBusy) return;
+      if (STATE.protocol === 'ItePmc2') {
+        setBusy(true);
+        try {
+          await rpc('set_battery_limit', { limit: 100 });
+          const st = await rpc('get_battery_limit_status');
+          STATE.isLimitActive = false;
+          showToast('✅ 已恢复充满 100%');
+          logConsole(`[+] ITE PMC2 已恢复: enabled=${st?.enabled}, T1=${st?.t1}, T2=${st?.t2}\n`);
+          await refreshHardwareState();
+        } catch (e) {
+          showToast(`❌ 恢复失败: ${e.message}`);
+          logConsole(`[-] ITE PMC2 恢复失败: ${e.message}\n`);
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
       setBusy(true);
       logConsole(`=== 开始执行取消限充 (恢复充满 100%) ===`);
       showProgress(true, '1/3: 停止守护心跳并清零目标上限...', 20);
@@ -1667,6 +1707,23 @@
     // --- 状态刷新 ---
     async function refreshHardwareState() {
       try {
+        if (STATE.protocol === 'ItePmc2') {
+          const st = await rpc('get_battery_limit_status');
+          if (st) {
+            document.getElementById('statPlatformVal').textContent = 'PMC2';
+            document.getElementById('statPlatformDesc').textContent = st.error || 'ITE IT5571 双阈值';
+            document.getElementById('statPlatformDesc').style.color = st.supported ? 'var(--status-ok)' : 'var(--status-error)';
+            document.getElementById('statGateVal').textContent = st.enabled ? '工作中' : '未激活';
+            document.getElementById('statGateDetail').textContent = `T1=${st.t1}% / T2=${st.t2}%`;
+            document.getElementById('statLimitVal').textContent = st.enabled ? st.t2 : '未限制';
+            document.getElementById('statLimitUnit').textContent = st.enabled ? '%' : '';
+            document.getElementById('statLimitDesc').textContent = st.enabled
+              ? `低于 ${st.t1}% 开始充电，约 ${st.t2}% 停止`
+              : '未启用限充，电池将充至 100%';
+          }
+          return;
+        }
+
         const [vLim, vGate, vPlat] = await Promise.all([
           ecRead(STATE.limitReg).catch(() => null),
           ecRead(STATE.statusReg).catch(() => null),

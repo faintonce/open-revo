@@ -113,8 +113,12 @@ pub fn deobf_bytes(bytes: &[u8], key: u8) -> Vec<u8> {
                 code.push_str(&format!("    pub const PORT_BLD_EC_DATA: u16 = deobf_u16(0x{:04X});\n", port_data ^ k_u16));
                 let port_acpi_cmd = driver["PORT_ACPI_EC_CMD"].as_u64().unwrap_or(0x66) as u16;
                 let port_acpi_data = driver["PORT_ACPI_EC_DATA"].as_u64().unwrap_or(0x62) as u16;
+                let port_pmc2_data = driver["PORT_PMC2_DATA"].as_u64().unwrap_or(0x68) as u16;
+                let port_pmc2_status = driver["PORT_PMC2_STATUS"].as_u64().unwrap_or(0x6C) as u16;
                 code.push_str(&format!("    pub const PORT_ACPI_EC_CMD: u16 = deobf_u16(0x{:04X});\n", port_acpi_cmd ^ k_u16));
                 code.push_str(&format!("    pub const PORT_ACPI_EC_DATA: u16 = deobf_u16(0x{:04X});\n", port_acpi_data ^ k_u16));
+                code.push_str(&format!("    pub const PORT_PMC2_DATA: u16 = deobf_u16(0x{:04X});\n", port_pmc2_data ^ k_u16));
+                code.push_str(&format!("    pub const PORT_PMC2_STATUS: u16 = deobf_u16(0x{:04X});\n", port_pmc2_status ^ k_u16));
                 code.push_str("    pub const WMI_INPUT_LEN: usize = 64;\n");
                 code.push_str("    pub const WMI_OUTPUT_LEN: usize = 256;\n");
                 code.push_str("}\n\n");
@@ -354,6 +358,8 @@ pub mod driver {
     pub const PORT_BLD_EC_DATA: u16 = 0x4F;
     pub const PORT_ACPI_EC_CMD: u16 = 0x66;
     pub const PORT_ACPI_EC_DATA: u16 = 0x62;
+    pub const PORT_PMC2_DATA: u16 = 0x68;
+    pub const PORT_PMC2_STATUS: u16 = 0x6C;
     pub const WMI_INPUT_LEN: usize = 64;
     pub const WMI_OUTPUT_LEN: usize = 256;
 }

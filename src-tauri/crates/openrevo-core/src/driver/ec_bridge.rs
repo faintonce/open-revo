@@ -407,15 +407,12 @@ impl EcBridge {
                     .unwrap_or(false);
 
             if !is_tongfang_hardware {
-                let health_mode = if limit >= 95 {
-                    crate::hal::BatteryHealthMode::LongLife
-                } else if limit <= 65 {
-                    crate::hal::BatteryHealthMode::Station
-                } else {
-                    crate::hal::BatteryHealthMode::Balance
-                };
+                // Preserve arbitrary ceilings (e.g. 90%) on platforms with raw threshold support.
+                // Platforms without it fall back to the classic 100/80/60 mode mapping in HAL.
                 let hal = crate::hal::get_hardware_driver();
-                let _ = hal.set_battery_health(health_mode);
+                if let Err(e) = hal.set_battery_limit_percent(limit) {
+                    crate::log_warn!("EC_BATTERY", "Failed to apply battery limit {}% via HAL: {}", limit, e);
+                }
                 return;
             }
 

@@ -2,9 +2,15 @@
 // Bridges high-level plugin requests directly into Tongfang IOCTL, Baolongda Mailbox, Generic WMI, or ITE buses.
 
 use super::types::{RawEcProtocol, RawEcReadRequest, RawEcWriteRequest, RawMailboxRequest};
-use super::shield::{validate_read_address, validate_write_operation};
+use super::shield::{decode_pmc2_address, validate_read_address, validate_write_operation};
 
 pub fn execute_raw_read(req: RawEcReadRequest) -> Result<u8, String> {
+    if req.protocol == RawEcProtocol::ItePmc2 {
+        let (command, data) = decode_pmc2_address(req.address)?;
+        let mgr = crate::driver::bld_driver_mgr::BldDriverManager::get_or_init()
+            .map_err(|e| format!("ITE PMC2 driver unavailable: {}", e))?;
+        return mgr.pmc2_transaction(command, data);
+    }
     validate_read_address(req.address)?;
 
     match req.protocol {
@@ -44,10 +50,24 @@ pub fn execute_raw_read(req: RawEcReadRequest) -> Result<u8, String> {
         RawEcProtocol::IteLightingBus => {
             Err("ITE Lighting Bus is a dedicated packet HID bus for RGB LEDs. Use dedicated lighting APIs or raw HID streamer.".to_string())
         }
+        RawEcProtocol::ItePmc2 => unreachable!("ITE PMC2 handled before generic validation"),
     }
 }
 
 pub fn execute_raw_write(req: RawEcWriteRequest) -> Result<bool, String> {
+    if req.protocol == RawEcProtocol::ItePmc2 {
+        let (command, data) = decode_pmc2_address(req.address)?;
+        let mgr = crate::driver::bld_driver_mgr::BldDriverManager::get_or_init()
+            .map_err(|e| format!("ITE PMC2 driver unavailable: {}", e))?;
+        mgr.pmc2_transaction(command, data)
+            .map(|_| true)
+            .map_err(|e| format!("ITE PMC2 write failed: {}", e))
+    } else {
+        write_via_legacy_protocols(req)
+    }
+}
+
+fn write_via_legacy_protocols(req: RawEcWriteRequest) -> Result<bool, String> {
     validate_write_operation(req.address, req.value)?;
 
     match req.protocol {
@@ -94,6 +114,7 @@ pub fn execute_raw_write(req: RawEcWriteRequest) -> Result<bool, String> {
         RawEcProtocol::IteLightingBus => {
             Err("ITE Lighting Bus is a dedicated packet HID bus for RGB LEDs. Use dedicated lighting APIs or raw HID streamer.".to_string())
         }
+        RawEcProtocol::ItePmc2 => unreachable!("ITE PMC2 handled before generic validation"),
     }
 }
 

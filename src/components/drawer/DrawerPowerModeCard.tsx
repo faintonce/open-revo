@@ -85,9 +85,7 @@ export const DrawerPowerModeCard: React.FC<DrawerPowerModeCardProps> = ({
   // 静音/高能 分段按钮：先确保进入狂暴档，再应用子模式
   const applyTurboSeg = (silent: boolean) => {
     checkOemGuard(() => {
-      if (status.power_mode !== 3) {
-        onSetPowerMode(3);
-      }
+      // apply_turbo_profile already ensures mode 3; do not also call onSetPowerMode.
       void turboSub.apply(silent);
     });
   };

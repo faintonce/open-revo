@@ -467,6 +467,8 @@ pub fn sync_slint_power_state() {
         let (percent, is_ac, _) = crate::commands::power_cmd::get_live_power_status();
         let mode = if cfg.battery_limit >= 95 {
             "long_life"
+        } else if cfg.battery_limit == 90 {
+            "balanced_90"
         } else if cfg.battery_limit <= 65 {
             "station"
         } else {

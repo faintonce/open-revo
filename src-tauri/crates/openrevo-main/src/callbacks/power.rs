@@ -140,6 +140,7 @@ pub fn register(window: &MainWindow, ui_weak: slint::Weak<MainWindow>) {
             let m_str = mode.as_str();
             let limit = match m_str {
                 "long_life" => 100,
+                "balanced_90" => 90,
                 "station" => 60,
                 _ => 80,
             };

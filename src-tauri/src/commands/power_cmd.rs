@@ -27,6 +27,17 @@ pub struct PowerSettingsInfo {
 
 pub use crate::system::power::ppm::WindowsPowerScheme;
 
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+pub struct BatteryLimitStatusInfo {
+    pub supported: bool,
+    pub enabled: bool,
+    pub t1: u8,
+    pub t2: u8,
+    pub effective_limit: u8,
+    pub configured_limit: u8,
+    pub error: Option<String>,
+}
+
 #[repr(C)]
 struct SYSTEM_POWER_STATUS {
     ac_line_status: u8,
@@ -400,23 +411,88 @@ pub fn set_fan_boost(
 }
 
 pub fn set_battery_limit_internal(limit: u8, ec_state: &SharedEcBridge) -> Result<(), String> {
+    if limit == 0 || limit > 100 {
+        return Err("充电上限必须在 1% 到 100% 之间".to_string());
+    }
     ec_state.lock().set_battery_limit(limit);
     let mut cfg = crate::system::config::load_config();
     cfg.battery_limit = limit;
-    cfg.battery_mode = if limit >= 95 {
+    cfg.battery_mode = battery_mode_for_limit(limit);
+    crate::system::config::save_config(&cfg);
+    Ok(())
+}
+
+/// Maps a charge-limit percentage to the UI mode identifier.
+///
+/// Keep every limit->mode mapping behind this function: the four presets are
+/// mirrored in the Slint card, the IPC sync payloads and the React drawer, and
+/// duplicating the chain is how a preset silently degrades into "balance".
+pub fn battery_mode_for_limit(limit: u8) -> String {
+    if limit >= 95 {
         "long_life".to_string()
+    } else if limit == 90 {
+        "balanced_90".to_string()
     } else if limit <= 65 {
         "station".to_string()
     } else {
         "balance".to_string()
-    };
-    crate::system::config::save_config(&cfg);
-    Ok(())
+    }
 }
 
 #[tauri::command]
 pub fn set_battery_limit(limit: u8, ec_state: State<'_, SharedEcBridge>) -> Result<(), String> {
     set_battery_limit_internal(limit, &ec_state)
+}
+
+/// Read live charge-limit state. For ITE PMC2 machines this returns the real
+/// enable bit and T1/T2 thresholds read back from the EC, not just the config.
+#[tauri::command]
+pub fn get_battery_limit_status() -> BatteryLimitStatusInfo {
+    let cfg = crate::system::config::load_config();
+    let hal = crate::hal::get_hardware_driver();
+    let is_ite_pmc2 = crate::hal::declarative::load_matched_manifest()
+        .map(|m| m.capabilities.battery_limit_mode.as_deref() == Some("ite_pmc2"))
+        .unwrap_or(false);
+
+    if is_ite_pmc2 {
+        return match hal.get_battery_limit_status() {
+            Some(s) => BatteryLimitStatusInfo {
+                supported: true,
+                enabled: s.enabled,
+                // t1/t2 stay in the EC's own basis so diagnostics can cross-check the
+                // raw registers; effective_limit carries the user-facing percentage.
+                t1: s.t1,
+                t2: s.t2,
+                effective_limit: s.effective_limit_system(),
+                configured_limit: cfg.battery_limit,
+                error: None,
+            },
+            None => BatteryLimitStatusInfo {
+                supported: false,
+                enabled: false,
+                t1: 0,
+                t2: 0,
+                effective_limit: 100,
+                configured_limit: cfg.battery_limit,
+                error: Some("ITE PMC2 驱动不可用或读回失败，请检查驱动/管理员权限".to_string()),
+            },
+        };
+    }
+
+    let ec_limit = crate::driver::ec_bridge::get_global_ec().lock().get_battery_limit();
+    let limit = if ec_limit > 0 { ec_limit } else { cfg.battery_limit };
+    let supported = crate::hal::declarative::load_matched_manifest()
+        .map(|m| m.capabilities.battery_charge_limit)
+        .unwrap_or(false);
+    BatteryLimitStatusInfo {
+        supported,
+        enabled: limit < 100,
+        t1: limit.saturating_sub(5),
+        t2: limit,
+        effective_limit: limit,
+        configured_limit: cfg.battery_limit,
+        error: None,
+    }
 }
 
 #[tauri::command(async)]
@@ -430,13 +506,7 @@ pub fn read_power_settings(ec_state: &SharedEcBridge) -> PowerSettingsInfo {
     let is_dc = is_dc_round_plugged_in();
     let hw_limit = ec_state.lock().get_battery_limit();
     let effective_limit = if hw_limit > 0 { hw_limit } else { cfg.battery_limit };
-    let mode = if effective_limit >= 95 {
-        "long_life".to_string()
-    } else if effective_limit <= 65 {
-        "station".to_string()
-    } else {
-        "balance".to_string()
-    };
+    let mode = battery_mode_for_limit(effective_limit);
 
     let (usb_charge, ac_recovery) = read_ec_power_options(&cfg, crate::driver::wmi_ec::wmi_read_ec);
 
@@ -704,6 +774,7 @@ pub fn set_battery_mode(
 ) -> Result<PowerSettingsInfo, String> {
     let limit = match mode.as_str() {
         "long_life" => 100,
+        "balanced_90" => 90,
         "station" => 60,
         _ => 80, // "balance"
     };

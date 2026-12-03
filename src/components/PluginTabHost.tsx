@@ -302,6 +302,20 @@ export const PluginTabHost: React.FC<PluginTabHostProps> = ({ plugin, status }) 
               await invoke('set_battery_limit', { limit: payload.limit });
             }
             break;
+          case 'GET_BATTERY_LIMIT_STATUS':
+            try {
+              const status = await invoke('get_battery_limit_status');
+              iframeRef.current?.contentWindow?.postMessage(
+                { type: 'OPENREVO_BATTERY_LIMIT_STATUS_RESULT', success: true, payload: status, reqId: payload?.reqId },
+                '*'
+              );
+            } catch (e: any) {
+              iframeRef.current?.contentWindow?.postMessage(
+                { type: 'OPENREVO_BATTERY_LIMIT_STATUS_RESULT', success: false, error: String(e), reqId: payload?.reqId },
+                '*'
+              );
+            }
+            break;
           case 'START_PLUGIN_SERVICE':
             await handleStartService();
             break;

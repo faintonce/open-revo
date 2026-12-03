@@ -1,9 +1,10 @@
 import React from 'react';
-import { HardwareState } from '../../types/hardware';
+import { BatteryLimitStatusInfo, HardwareState } from '../../types/hardware';
 import { Battery } from 'lucide-react';
 
 interface DrawerBatteryCardProps {
   status: HardwareState;
+  limitStatus?: BatteryLimitStatusInfo;
   onToggleBatteryLimit: (limit?: number) => void;
   checkOemGuard: (action: () => void) => void;
   onExpandDashboard?: (tab?: 'overview' | 'gpu' | 'tuning' | 'lighting' | 'water' | 'system' | 'sponsor' | 'custom_tuning') => void;
@@ -11,6 +12,7 @@ interface DrawerBatteryCardProps {
 
 export const DrawerBatteryCard: React.FC<DrawerBatteryCardProps> = ({
   status,
+  limitStatus,
   onToggleBatteryLimit,
   checkOemGuard,
   onExpandDashboard: _onExpandDashboard,
@@ -26,6 +28,8 @@ export const DrawerBatteryCard: React.FC<DrawerBatteryCardProps> = ({
               ? '工作站模式'
               : status.battery_limit === 80
               ? '平衡模式'
+              : status.battery_limit === 90
+              ? '90% 养护'
               : '长效模式'}
           </span>
         </div>
@@ -35,7 +39,17 @@ export const DrawerBatteryCard: React.FC<DrawerBatteryCardProps> = ({
         </div>
       </div>
 
-      <div className="m-grid-3">
+      {limitStatus && (
+        <div style={{ fontSize: 11, color: 'var(--text-dim)', margin: '2px 0 6px', lineHeight: 1.4 }}>
+          {limitStatus.error
+            ? limitStatus.error
+            : limitStatus.enabled
+            ? `已生效：低于 ${limitStatus.t1}% 开始充电，约 ${limitStatus.t2}% 停止`
+            : '未启用限充，当前会充到 100%'}
+        </div>
+      )}
+
+      <div className="m-grid-3" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
         <button
           className="m-btn-bat"
           style={
@@ -72,6 +86,25 @@ export const DrawerBatteryCard: React.FC<DrawerBatteryCardProps> = ({
           onClick={() => checkOemGuard(() => onToggleBatteryLimit(80))}
         >
           平衡
+        </button>
+
+        <button
+          className="m-btn-bat"
+          style={
+            status.battery_limit === 90
+              ? {
+                background: 'var(--theme-bat-dim)',
+                borderColor: 'var(--theme-bat-border)',
+                color: 'var(--theme-bat)',
+                boxShadow: '0 0 10px var(--theme-bat-glow)',
+                fontWeight: 700,
+              }
+              : {}
+          }
+          title="90% 养护模式 (到 90% 停止充电)"
+          onClick={() => checkOemGuard(() => onToggleBatteryLimit(90))}
+        >
+          90%
         </button>
 
         <button

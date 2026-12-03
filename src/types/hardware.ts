@@ -52,6 +52,16 @@ export interface HardwareState {
   balanced_gpu_dynamic_boost?: boolean; // Whether Dynamic Boost is enabled in balanced mode
 }
 
+export interface BatteryLimitStatusInfo {
+  supported: boolean;
+  enabled: boolean;
+  t1: number;       // lower threshold, percent
+  t2: number;       // upper threshold, percent
+  effective_limit: number;
+  configured_limit: number;
+  error: string | null;
+}
+
 export interface GpuTuningCapabilities {
   gpu_generation: number;      // 0, 10, 16, 20, 30, 40, 50, 60
   gpu_name: string;            // GPU Device Name

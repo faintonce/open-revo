@@ -97,9 +97,7 @@ export const ModeSelector: React.FC<ModeSelectorProps> = ({
   const applyTurboSeg = (silent: boolean, isRestricted: boolean) => {
     if (isRestricted) return;
     const apply = () => {
-      if (currentMode !== 3) {
-        onSelectMode(3);
-      }
+      // apply_turbo_profile already ensures mode 3; do not also call onSelectMode.
       void turboSub.apply(silent);
     };
     if (checkOemGuard) checkOemGuard(apply);

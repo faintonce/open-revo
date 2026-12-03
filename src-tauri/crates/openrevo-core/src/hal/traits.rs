@@ -28,6 +28,42 @@ pub enum DeviceSwitchType {
     PowerOffUsbCharge,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BatteryLimitStatus {
+    /// Raw EC lower threshold, in the EC's own percentage basis.
+    pub t1: u8,
+    /// Raw EC upper threshold, in the EC's own percentage basis.
+    pub t2: u8,
+    pub enabled: bool,
+}
+
+impl BatteryLimitStatus {
+    pub fn effective_limit(&self) -> u8 {
+        if self.enabled { self.t2 } else { 100 }
+    }
+
+    /// Upper ceiling expressed in the percentage scale Windows shows the user.
+    ///
+    /// The EC stores thresholds against the battery's DesignedCapacity while every
+    /// UI percentage divides by FullChargedCapacity; on packs that exceed their
+    /// design capacity the raw `t2` reads lower than the ceiling the user selected.
+    pub fn effective_limit_system(&self) -> u8 {
+        let ec_limit = self.effective_limit();
+        match crate::system::battery_capacity::get_capacity_basis() {
+            Some(basis) if basis.needs_translation() => basis.ec_limit_to_system(ec_limit),
+            _ => ec_limit,
+        }
+    }
+
+    /// Lower threshold expressed in the percentage scale Windows shows the user.
+    pub fn t1_system(&self) -> u8 {
+        match crate::system::battery_capacity::get_capacity_basis() {
+            Some(basis) if basis.needs_translation() => basis.ec_limit_to_system(self.t1),
+            _ => self.t1,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HardwareStatusSnapshot {
     pub power_mode: HardwarePowerMode,
@@ -77,6 +113,24 @@ pub trait MechrevoHardwareHAL: Send + Sync {
 
     /// Set battery charging health management threshold
     fn set_battery_health(&self, mode: BatteryHealthMode) -> Result<(), HalError>;
+
+    /// Set an arbitrary charge ceiling (1..100) when the platform supports raw thresholds.
+    /// Default keeps backward compatibility by collapsing to the classic three modes.
+    fn set_battery_limit_percent(&self, limit: u8) -> Result<(), HalError> {
+        let mode = if limit >= 95 {
+            BatteryHealthMode::LongLife
+        } else if limit <= 65 {
+            BatteryHealthMode::Station
+        } else {
+            BatteryHealthMode::Balance
+        };
+        self.set_battery_health(mode)
+    }
+
+    /// Read live charge-limit state when the platform exposes getters.
+    fn get_battery_limit_status(&self) -> Option<BatteryLimitStatus> {
+        None
+    }
 
     /// Toggle hardware Fan Boost (max cold fan curve override)
     fn set_fan_boost(&self, active: bool) -> Result<(), HalError>;

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { HardwareState, PowerMode } from '../types/hardware';
+import { BatteryLimitStatusInfo, HardwareState, PowerMode } from '../types/hardware';
 import { ModelCapabilities } from '../plugins/plugin_manifest';
 import { DrawerHeader } from './drawer/DrawerHeader';
 import { DrawerPowerModeCard } from './drawer/DrawerPowerModeCard';
@@ -15,6 +15,7 @@ import './drawer/drawer.css';
 
 interface MiniDrawerProps {
   status: HardwareState;
+  limitStatus?: BatteryLimitStatusInfo;
   theme?: 'mono' | 'cyber';
   capabilities?: ModelCapabilities;
   onToggleTheme?: () => void;
@@ -33,6 +34,7 @@ interface MiniDrawerProps {
 
 export const MiniDrawer: React.FC<MiniDrawerProps> = ({
   status,
+  limitStatus,
   theme: controlledTheme,
   capabilities,
   onToggleTheme,
@@ -222,6 +224,7 @@ export const MiniDrawer: React.FC<MiniDrawerProps> = ({
         <div className="mini-slot-battery" data-slot="battery">
           <DrawerBatteryCard
             status={status}
+            limitStatus={limitStatus}
             onToggleBatteryLimit={onToggleBatteryLimit}
             checkOemGuard={checkOemGuard}
             onExpandDashboard={onExpandDashboard}

@@ -105,7 +105,7 @@ pub fn ensure_slint_main_process(app: Option<&AppHandle>) {
                         "is_ac_online": live_ac,
                         "is_dc_online": crate::commands::power_cmd::is_dc_round_plugged_in(),
                         "is_thin_and_light": is_thin_and_light,
-                        "battery_mode": if cfg.battery_limit >= 95 { "long_life" } else if cfg.battery_limit <= 65 { "station" } else { "balance" },
+                        "battery_mode": if cfg.battery_limit >= 95 { "long_life" } else if cfg.battery_limit == 90 { "balanced_90" } else if cfg.battery_limit <= 65 { "station" } else { "balance" },
                         "usb_charge_enabled": cfg.usb_charge_enabled,
                         "ac_recovery_enabled": cfg.ac_recovery_enabled,
                         "high_perf_scheme": cfg.high_perf_scheme,

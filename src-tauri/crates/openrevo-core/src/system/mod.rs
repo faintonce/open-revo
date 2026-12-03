@@ -1,4 +1,5 @@
 pub mod actuator;
+pub mod battery_capacity;
 pub mod boot_trace;
 pub mod color_calibration;
 pub mod config;

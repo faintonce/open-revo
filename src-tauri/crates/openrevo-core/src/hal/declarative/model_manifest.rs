@@ -262,6 +262,8 @@ mod tests {
     fn test_xingyao_14_p916f_deserialization() {
         let json = include_str!("../../../../../resources/drivers/xingyao_14_p916f.json");
         let manifest: ModelManifest = serde_json::from_str(json).expect("Failed to parse manifest");
+        assert_eq!(manifest.capabilities.battery_limit_mode.as_deref(), Some("ite_pmc2"));
+        assert!(manifest.actions.contains_key("set_battery_limit"));
         let action = manifest.actions.get("set_power_mode").expect("No set_power_mode");
         match action {
             ActionDef::ModeMap(map) => {

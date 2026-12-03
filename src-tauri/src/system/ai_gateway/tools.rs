@@ -80,8 +80,9 @@ pub fn get_hardware_tools_schema() -> Vec<serde_json::Value> {
                     "properties": {
                         "limit": {
                             "type": "integer",
-                            "enum": [60, 80, 100],
-                            "description": "养护限额百分比：60 (极致养护长插电), 80 (日常推荐平衡), 100 (充满远行)"
+                            "minimum": 1,
+                            "maximum": 100,
+                            "description": "养护限额百分比，1-100 任意值。常用：60 (极致养护), 80 (日常平衡), 90 (星耀14已验证), 100 (充满远行)"
                         }
                     },
                     "required": ["limit"]
@@ -203,15 +204,13 @@ pub fn execute_hardware_tool(name: &str, args: &serde_json::Value) -> Result<ser
                 .map(|v| v as u8)
                 .ok_or_else(|| "参数 'limit' 缺失".to_string())?;
 
-            let health_mode = match limit {
-                100 => crate::hal::traits::BatteryHealthMode::LongLife,
-                80 => crate::hal::traits::BatteryHealthMode::Balance,
-                60 => crate::hal::traits::BatteryHealthMode::Station,
-                _ => return Err("电池养护限额仅支持 60, 80 或 100".to_string()),
-            };
+            if limit == 0 || limit > 100 {
+                return Err("电池养护限额必须在 1 到 100 之间".to_string());
+            }
 
             let hal = crate::hal::get_hardware_driver();
-            hal.set_battery_health(health_mode).map_err(|e| format!("硬件设置电池养护限额失败: {:?}", e))?;
+            hal.set_battery_limit_percent(limit)
+                .map_err(|e| format!("硬件设置电池养护限额失败: {:?}", e))?;
 
             let mut cfg = crate::system::config::load_config();
             cfg.battery_limit = limit;

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen, emit } from '@tauri-apps/api/event';
-import { HardwareState, PowerMode } from './types/hardware';
+import { BatteryLimitStatusInfo, HardwareState, PowerMode } from './types/hardware';
 import { MiniDrawer } from './components/MiniDrawer';
 import { FullDashboard } from './components/FullDashboard';
 import { ModelCapabilities } from './plugins/plugin_manifest';
@@ -134,6 +134,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'overview' | 'gpu' | 'tuning' | 'lighting' | 'water' | 'system' | 'sponsor'>('overview');
   const [openCustomTuning, setOpenCustomTuning] = useState(false);
   const [hardwareState, setHardwareState] = useState<HardwareState>(isBldPreview ? BLD_PREVIEW_STATE : DEFAULT_STATE);
+  const [batteryLimitStatus, setBatteryLimitStatus] = useState<BatteryLimitStatusInfo | undefined>(undefined);
   const [isTauriEnv, setIsTauriEnv] = useState(false);
 
   // Model Capabilities (Declarative Hardware Driver Contract)
@@ -623,17 +624,37 @@ export default function App() {
   };
 
   // Battery limit
+  const refreshBatteryLimitStatus = useCallback(async () => {
+    if (!isTauriEnv) return;
+    try {
+      const status = await invoke<BatteryLimitStatusInfo>('get_battery_limit_status');
+      setBatteryLimitStatus(status);
+      if (status.supported && status.enabled && !status.error) {
+        overrideLockRef.current.battery_limit = { val: status.effective_limit, expiry: Date.now() + 4000 };
+        setHardwareState((prev) => ({ ...prev, battery_limit: status.effective_limit }));
+      }
+    } catch (e) {
+      console.error('Failed to read battery limit status:', e);
+    }
+  }, [isTauriEnv]);
+
+  useEffect(() => {
+    if (isTauriEnv) void refreshBatteryLimitStatus();
+  }, [isTauriEnv, refreshBatteryLimitStatus]);
+
   const handleToggleBatteryLimit = async (targetLimit?: number) => {
     let nextLimit: number;
     if (typeof targetLimit === 'number') {
       nextLimit = targetLimit;
     } else {
-      if (hardwareState.battery_limit === 80) {
-        nextLimit = 60;
-      } else if (hardwareState.battery_limit === 60) {
+      if (hardwareState.battery_limit === 60) {
+        nextLimit = 80;
+      } else if (hardwareState.battery_limit === 80) {
+        nextLimit = 90;
+      } else if (hardwareState.battery_limit === 90) {
         nextLimit = 100;
       } else {
-        nextLimit = 80;
+        nextLimit = 60;
       }
     }
     overrideLockRef.current.battery_limit = { val: nextLimit, expiry: Date.now() + 4000 };
@@ -641,8 +662,18 @@ export default function App() {
     if (isTauriEnv) {
       try {
         await invoke('set_battery_limit', { limit: nextLimit });
+        await refreshBatteryLimitStatus();
       } catch (e) {
         console.error('Failed to set battery limit:', e);
+        setBatteryLimitStatus({
+          supported: false,
+          enabled: false,
+          t1: 0,
+          t2: 0,
+          effective_limit: 100,
+          configured_limit: nextLimit,
+          error: '设置失败，请检查驱动或管理员权限',
+        });
       }
     }
   };
@@ -810,6 +841,7 @@ export default function App() {
       ) : (
         <MiniDrawer
           status={hardwareState}
+          limitStatus={batteryLimitStatus}
           theme={theme}
           capabilities={capabilities}
           onToggleTheme={handleToggleTheme}

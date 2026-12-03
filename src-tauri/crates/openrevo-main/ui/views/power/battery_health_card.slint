@@ -3,8 +3,8 @@ import { AppTheme } from "../../theme.slint";
 export component BatteryHealthCard inherits Rectangle {
     in-out property <int> battery_percent: 99;
     in-out property <bool> is_ac_online: true;
-    in-out property <string> battery_mode: "station"; // "long_life" | "balance" | "station"
-    in-out property <int> battery_limit: 60;          // 100 | 80 | 60
+    in-out property <string> battery_mode: "station"; // "long_life" | "balanced_90" | "balance" | "station"
+    in-out property <int> battery_limit: 60;          // 100 | 90 | 80 | 60
 
     callback select_battery_mode(string);
 
@@ -35,14 +35,14 @@ export component BatteryHealthCard inherits Rectangle {
         HorizontalLayout {
             spacing: 12px;
 
-            // Left Column: 3 Radio Mode Cards
+            // Left Column: 4 Radio Mode Cards
             VerticalLayout {
                 horizontal-stretch: 13;
-                spacing: 6px;
+                spacing: 5px;
 
                 // Mode 1: 长效模式
                 Rectangle {
-                    height: 44px;
+                    height: 38px;
                     border-radius: 6px;
                     background: (root.battery_mode == "long_life" || root.battery_limit == 100) ? #10b98114 : (t_m1.has-hover ? AppTheme.surface_card_hover : AppTheme.surface_pill);
                     border-width: 1px;
@@ -97,9 +97,66 @@ export component BatteryHealthCard inherits Rectangle {
                     }
                 }
 
+                // Mode 1.5: 90% 日常模式
+                Rectangle {
+                    height: 38px;
+                    border-radius: 6px;
+                    background: (root.battery_mode == "balanced_90" || root.battery_limit == 90) ? #a855f714 : (t_m90.has-hover ? AppTheme.surface_card_hover : AppTheme.surface_pill);
+                    border-width: 1px;
+                    border-color: (root.battery_mode == "balanced_90" || root.battery_limit == 90) ? #a855f770 : AppTheme.border_subtle;
+
+                    t_m90 := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.select_battery_mode("balanced_90"); }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 10px;
+                        alignment: start;
+
+                        // Radio Circle
+                        Rectangle {
+                            width: 14px;
+                            height: 14px;
+                            border-radius: 7px;
+                            background: transparent;
+                            border-width: 1.5px;
+                            border-color: (root.battery_mode == "balanced_90" || root.battery_limit == 90) ? #a855f7 : AppTheme.border_highlight;
+                            y: (parent.height - self.height) / 2;
+
+                            if (root.battery_mode == "balanced_90" || root.battery_limit == 90): Rectangle {
+                                width: 6px;
+                                height: 6px;
+                                border-radius: 3px;
+                                background: #a855f7;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Text {
+                                text: "90% 日常模式";
+                                font-size: 11px;
+                                font-weight: 700;
+                                color: (root.battery_mode == "balanced_90" || root.battery_limit == 90) ? #a855f7 : AppTheme.text_primary;
+                            }
+                            Text {
+                                text: "充到 90% 停止，兼顾续航与电池寿命。";
+                                font-size: 8.5px;
+                                color: AppTheme.text_muted;
+                            }
+                        }
+                    }
+                }
+
                 // Mode 2: 平衡模式
                 Rectangle {
-                    height: 44px;
+                    height: 38px;
                     border-radius: 6px;
                     background: (root.battery_mode == "balance" || root.battery_limit == 80) ? #3b82f614 : (t_m2.has-hover ? AppTheme.surface_card_hover : AppTheme.surface_pill);
                     border-width: 1px;
@@ -156,7 +213,7 @@ export component BatteryHealthCard inherits Rectangle {
 
                 // Mode 3: 工作站模式
                 Rectangle {
-                    height: 44px;
+                    height: 38px;
                     border-radius: 6px;
                     background: (root.battery_mode == "station" || root.battery_limit == 60) ? #06b6d414 : (t_m3.has-hover ? AppTheme.surface_card_hover : AppTheme.surface_pill);
                     border-width: 1px;

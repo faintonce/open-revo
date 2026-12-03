@@ -611,6 +611,7 @@ pub fn run_tauri_runtime() {
             commands::hardware_cmd::set_power_mode,
             commands::hardware_cmd::set_fan_boost,
             commands::hardware_cmd::set_battery_limit,
+            commands::hardware_cmd::get_battery_limit_status,
             commands::hardware_cmd::switch_refresh_rate,
             commands::hardware_cmd::toggle_screen_flip,
             commands::hardware_cmd::get_display_monitors,

@@ -158,7 +158,9 @@
     "PORT_BLD_EC_ADDR": 78,
     "PORT_BLD_EC_DATA": 79,
     "PORT_ACPI_EC_CMD": 102,
-    "PORT_ACPI_EC_DATA": 98
+    "PORT_ACPI_EC_DATA": 98,
+    "PORT_PMC2_DATA": 104,
+    "PORT_PMC2_STATUS": 108
   },
   "cooler": {
     "CMD_FILL_WATER": 25,

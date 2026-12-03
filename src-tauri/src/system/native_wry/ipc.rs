@@ -212,6 +212,10 @@ pub async fn dispatch_plugin_ipc(plugin_id: &str, cmd: &str, args: Value) -> Res
             crate::commands::power_cmd::set_battery_limit_internal(limit, &ec)?;
             Ok(Value::Bool(true))
         }
+        "get_battery_limit_status" => {
+            let res = crate::commands::power_cmd::get_battery_limit_status();
+            serde_json::to_value(res).map_err(|e| e.to_string())
+        }
         "get_power_settings" => {
             let ec = crate::driver::ec_bridge::get_global_ec();
             let res = crate::commands::power_cmd::read_power_settings(&ec);
