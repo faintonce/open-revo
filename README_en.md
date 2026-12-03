@@ -10,7 +10,7 @@
 
 ![OpenRevo Banner](./docs/images/brand/logo_s.jpg)
 
-[![Version](https://img.shields.io/badge/Release-v0.9.8-6366f1.svg?style=flat-square)](https://github.com/faintonce/open-revo/releases)
+[![Version](https://img.shields.io/badge/Release-v0.9.9-6366f1.svg?style=flat-square)](https://github.com/faintonce/open-revo/releases)
 [![License](https://img.shields.io/badge/License-GPL--3.0-10b981.svg?style=flat-square)](LICENSE)
 [![UI](https://img.shields.io/badge/Native%20UI-Slint%20+%20Rust-ec4899.svg?style=flat-square)](https://slint.dev/)
 [![Plugin Engine](https://img.shields.io/badge/Plugins-Slint%20%7C%20WebView2-f59e0b.svg?style=flat-square)](docs/plugins/README.md)

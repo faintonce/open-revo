@@ -786,7 +786,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <div className="sys-row-label">{trText('软件版本与分发更新')}</div>
                 <RevBadge variant="info">
-                  {updateResult?.display_version || 'v0.9.8'}
+                  {updateResult?.display_version || 'v0.9.9'}
                 </RevBadge>
               </div>
               <div className="sys-row-desc">
