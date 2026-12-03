@@ -13,9 +13,11 @@ export component KeyboardLightingView inherits Rectangle {
     in-out property <int> kb_effect: 101; // effect id (101: Wave, etc.)
     in-out property <int> kb_direction: 0; // 0: Right, 1: Left, 2: Up, 3: Down
     in-out property <int> kb_brightness: 3; // 0..4
-    in-out property <int> kb_speed: 2; // 0..4
+    in-out property <int> kb_speed: 2; // 0..kb_speed_max
+    in-out property <int> kb_speed_max: 4;
     in-out property <string> kb_color_hex: "#6366F1";
     in-out property <color> kb_color: #6366f1;
+    in-out property <[color]> kb_cycle_colors: [#D30607, #D55B0A, #D4A906, #05D308, #0709D6, #D308D6];
 
     // Custom BRFX Script properties
     in-out property <[BrfxScriptItem]> custom_scripts: [];
@@ -49,6 +51,9 @@ export component KeyboardLightingView inherits Rectangle {
     callback change_brightness(int);
     callback change_speed(int);
     callback change_color(string, color);
+    callback set_kb_cycle_color(int, color);
+    callback reset_kb_cycle_colors();
+    callback request_kb_cycle_colors();
 
     callback select_custom_script_id(string);
     callback refresh_custom_scripts();
@@ -187,6 +192,7 @@ export component KeyboardLightingView inherits Rectangle {
             custom_reactive <=> root.custom_reactive;
             kb_color_hex <=> root.kb_color_hex;
             kb_color <=> root.kb_color;
+            request_kb_cycle_colors => { root.request_kb_cycle_colors(); }
             custom_is_marquee <=> root.custom_is_marquee;
             custom_marquee_text <=> root.custom_marquee_text;
             custom_default_speed_x10: root.custom_default_speed_x10;
@@ -277,22 +283,32 @@ export component KeyboardLightingView inherits Rectangle {
             is_single_color: root.is_single_color;
             is_single_zone: root.is_single_zone;
             is_four_zone: root.is_four_zone;
+            kb_effect: root.kb_effect;
             kb_direction <=> root.kb_direction;
             kb_brightness <=> root.kb_brightness;
             kb_speed <=> root.kb_speed;
+            kb_speed_max: root.kb_speed_max;
             select_direction(dir) => { root.select_direction(dir); }
             change_brightness(b) => { root.change_brightness(b); }
             change_speed(s) => { root.change_speed(s); }
         }
 
-        // 5. Color Palette Row (Hardware / Streamer)
+        // 5. Unified Color Palette Row: static=8 presets, breath=4 EC colors, rotation=6 editable slots.
         if !root.is_single_color && (root.is_single_zone || root.is_four_zone || root.kb_engine != 2) : ColorPaletteRow {
             active_color_hex <=> root.kb_color_hex;
             active_color <=> root.kb_color;
-            label_text: AppI18n.tr(AppI18n.rev, "lighting.custom_color_label");
-            color_selected(hex, c) => {
-                root.change_color(hex, c);
-            }
+            palette_mode: root.is_single_zone && root.kb_effect == 3 ? 1 : (root.is_single_zone && root.kb_effect == 4 ? 2 : 0);
+            label_text: root.is_single_zone && root.kb_effect == 3
+                ? AppI18n.tr(AppI18n.rev, "lighting.single_zone_breath_colors")
+                : (root.is_single_zone && root.kb_effect == 4
+                    ? AppI18n.tr(AppI18n.rev, "lighting.single_zone_cycle_colors")
+                    : AppI18n.tr(AppI18n.rev, "lighting.custom_color_label"));
+            preset_colors: root.is_single_zone && root.kb_effect == 3
+                ? [#FFFFFF, #FF0000, #00FF00, #0000FF]
+                : [#00FFFF, #6366F1, #10B981, #EF4444, #F59E0B, #EC4899, #3B82F6, #FFFFFF];
+            cycle_colors <=> root.kb_cycle_colors;
+            color_selected(hex, c) => { root.change_color(hex, c); }
+            cycle_color_selected(i, c) => { root.set_kb_cycle_color(i, c); }
         }
     }
 }

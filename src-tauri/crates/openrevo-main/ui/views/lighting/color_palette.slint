@@ -5,8 +5,22 @@ export component ColorPaletteRow inherits Rectangle {
     in-out property <string> active_color_hex: "#6366F1";
     in-out property <color> active_color: #6366f1;
     in property <string> label_text: AppI18n.tr(AppI18n.rev, "lighting.custom_color_label");
+    // 0=standard (8 preset colors), 1=restricted preset (for EC breathe), 2=editable cycle slots
+    in property <int> palette_mode: 0;
+    in property <[color]> preset_colors: [#00FFFF, #6366F1, #10B981, #EF4444, #F59E0B, #EC4899, #3B82F6, #FFFFFF];
+    in-out property <[color]> cycle_colors: [#D30607, #D55B0A, #D4A906, #05D308, #0709D6, #D308D6];
+    property <int> selected_cycle_index: 0;
 
     callback color_selected(string, color);
+    callback cycle_color_selected(int, color);
+
+    property <color> visible_color: root.palette_mode == 2 ? root.cycle_colors[root.selected_cycle_index] : root.active_color;
+    property <string> visible_color_hex: color_to_hex(root.visible_color);
+    property <[color]> palette_swatches: root.palette_mode == 2 ? root.cycle_colors : root.preset_colors;
+
+    pure function same_rgb(a: color, b: color) -> bool {
+        return a.red == b.red && a.green == b.green && a.blue == b.blue;
+    }
 
     // Internal HSV state for the custom color picker popup
     property <float> picker_hue: 239.0;
@@ -47,23 +61,27 @@ export component ColorPaletteRow inherits Rectangle {
     }
 
     function sync_picker_from_active() {
-        let hsv = root.active_color.to-hsv();
+        let hsv = root.visible_color.to-hsv();
         root.picker_hue = hsv.hue;
         root.picker_sat = hsv.saturation;
         root.picker_val = hsv.value;
-        root.r_text = root.active_color.red;
-        root.g_text = root.active_color.green;
-        root.b_text = root.active_color.blue;
+        root.r_text = root.visible_color.red;
+        root.g_text = root.visible_color.green;
+        root.b_text = root.visible_color.blue;
     }
 
     function apply_picker_hsv() {
         let c = Colors.hsv(root.picker_hue, root.picker_sat, root.picker_val);
-        root.active_color = c;
-        root.active_color_hex = color_to_hex(c);
         root.r_text = c.red;
         root.g_text = c.green;
         root.b_text = c.blue;
-        root.color_selected(root.active_color_hex, c);
+        if (root.palette_mode == 2) {
+            root.cycle_color_selected(root.selected_cycle_index, c);
+        } else {
+            root.active_color = c;
+            root.active_color_hex = color_to_hex(c);
+            root.color_selected(root.active_color_hex, c);
+        }
     }
 
     function apply_picker_rgb() {
@@ -78,9 +96,13 @@ export component ColorPaletteRow inherits Rectangle {
         root.r_text = r;
         root.g_text = g;
         root.b_text = b;
-        root.active_color = c;
-        root.active_color_hex = color_to_hex(c);
-        root.color_selected(root.active_color_hex, c);
+        if (root.palette_mode == 2) {
+            root.cycle_color_selected(root.selected_cycle_index, c);
+        } else {
+            root.active_color = c;
+            root.active_color_hex = color_to_hex(c);
+            root.color_selected(root.active_color_hex, c);
+        }
     }
 
     height: 48px;
@@ -94,10 +116,9 @@ export component ColorPaletteRow inherits Rectangle {
         padding-right: 14px;
         alignment: space-between;
 
-        // Left: Label + 8 Preset Color Dots (Vertically Centered)
+        // 左侧：同一排式调色盘。常亮=8色，呼吸=限制四色，轮换=显示六个轮换槽。
         VerticalLayout {
             alignment: center;
-
             HorizontalLayout {
                 spacing: 14px;
                 alignment: start;
@@ -105,7 +126,6 @@ export component ColorPaletteRow inherits Rectangle {
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: center;
-
                     VerticalLayout {
                         alignment: center;
                         Image {
@@ -124,174 +144,29 @@ export component ColorPaletteRow inherits Rectangle {
                     }
                 }
 
-                // 8 Preset Color Dots (20px diameter, with Vertical Center wrappers)
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: center;
 
-                    // 1. Cyan #00FFFF
-                    VerticalLayout {
+                    for c[i] in root.palette_swatches : VerticalLayout {
                         alignment: center;
                         Rectangle {
                             width: 20px;
                             height: 20px;
                             border-radius: 10px;
-                            background: #00ffff;
-                            border-width: (root.active_color_hex == "#00FFFF" || root.active_color_hex == "#00ffff") ? 2px : 0px;
-                            border-color: #ffffff;
+                            background: c;
+                            border-width: (root.palette_mode == 2 ? i == root.selected_cycle_index : same_rgb(c, root.active_color)) ? 2px : 1px;
+                            border-color: (root.palette_mode == 2 ? i == root.selected_cycle_index : same_rgb(c, root.active_color)) ? AppTheme.accent_active : AppTheme.border_medium;
                             TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => {
-                                    root.active_color_hex = "#00FFFF";
-                                    root.active_color = #00ffff;
-                                    root.color_selected("#00FFFF", #00ffff);
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. Purple #6366F1
-                    VerticalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: 20px;
-                            height: 20px;
-                            border-radius: 10px;
-                            background: #6366f1;
-                            border-width: (root.active_color_hex == "#6366F1" || root.active_color_hex == "#6366f1") ? 2px : 0px;
-                            border-color: #ffffff;
-                            TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.active_color_hex = "#6366F1";
-                                    root.active_color = #6366f1;
-                                    root.color_selected("#6366F1", #6366f1);
-                                }
-                            }
-                        }
-                    }
-
-                    // 3. Green #10B981
-                    VerticalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: 20px;
-                            height: 20px;
-                            border-radius: 10px;
-                            background: #10b981;
-                            border-width: (root.active_color_hex == "#10B981" || root.active_color_hex == "#10b981") ? 2px : 0px;
-                            border-color: #ffffff;
-                            TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.active_color_hex = "#10B981";
-                                    root.active_color = #10b981;
-                                    root.color_selected("#10B981", #10b981);
-                                }
-                            }
-                        }
-                    }
-
-                    // 4. Red #EF4444
-                    VerticalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: 20px;
-                            height: 20px;
-                            border-radius: 10px;
-                            background: #ef4444;
-                            border-width: (root.active_color_hex == "#EF4444" || root.active_color_hex == "#ef4444") ? 2px : 0px;
-                            border-color: #ffffff;
-                            TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.active_color_hex = "#EF4444";
-                                    root.active_color = #ef4444;
-                                    root.color_selected("#EF4444", #ef4444);
-                                }
-                            }
-                        }
-                    }
-
-                    // 5. Amber #F59E0B
-                    VerticalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: 20px;
-                            height: 20px;
-                            border-radius: 10px;
-                            background: #f59e0b;
-                            border-width: (root.active_color_hex == "#F59E0B" || root.active_color_hex == "#f59e0b") ? 2px : 0px;
-                            border-color: #ffffff;
-                            TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.active_color_hex = "#F59E0B";
-                                    root.active_color = #f59e0b;
-                                    root.color_selected("#F59E0B", #f59e0b);
-                                }
-                            }
-                        }
-                    }
-
-                    // 6. Pink #EC4899
-                    VerticalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: 20px;
-                            height: 20px;
-                            border-radius: 10px;
-                            background: #ec4899;
-                            border-width: (root.active_color_hex == "#EC4899" || root.active_color_hex == "#ec4899") ? 2px : 0px;
-                            border-color: #ffffff;
-                            TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.active_color_hex = "#EC4899";
-                                    root.active_color = #ec4899;
-                                    root.color_selected("#EC4899", #ec4899);
-                                }
-                            }
-                        }
-                    }
-
-                    // 7. Blue #3B82F6
-                    VerticalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: 20px;
-                            height: 20px;
-                            border-radius: 10px;
-                            background: #3b82f6;
-                            border-width: (root.active_color_hex == "#3B82F6" || root.active_color_hex == "#3b82f6") ? 2px : 0px;
-                            border-color: #ffffff;
-                            TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.active_color_hex = "#3B82F6";
-                                    root.active_color = #3b82f6;
-                                    root.color_selected("#3B82F6", #3b82f6);
-                                }
-                            }
-                        }
-                    }
-
-                    // 8. White #FFFFFF
-                    VerticalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: 20px;
-                            height: 20px;
-                            border-radius: 10px;
-                            background: #ffffff;
-                            border-width: (root.active_color_hex == "#FFFFFF" || root.active_color_hex == "#ffffff") ? 2px : 1px;
-                            border-color: (root.active_color_hex == "#FFFFFF" || root.active_color_hex == "#ffffff") ? #38bdf8 : #666666;
-                            TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.active_color_hex = "#FFFFFF";
-                                    root.active_color = #ffffff;
-                                    root.color_selected("#FFFFFF", #ffffff);
+                                    if (root.palette_mode == 2) {
+                                        root.selected_cycle_index = i;
+                                    } else {
+                                        root.active_color_hex = color_to_hex(c);
+                                        root.active_color = c;
+                                        root.color_selected(color_to_hex(c), c);
+                                    }
                                 }
                             }
                         }
@@ -313,9 +188,12 @@ export component ColorPaletteRow inherits Rectangle {
 
                 chip_ta := TouchArea {
                     mouse-cursor: pointer;
+                    enabled: root.palette_mode != 1;
                     clicked => {
-                        root.sync_picker_from_active();
-                        color_pop.show();
+                        if (root.palette_mode != 1) {
+                            root.sync_picker_from_active();
+                            color_pop.show();
+                        }
                     }
                 }
 
@@ -331,14 +209,14 @@ export component ColorPaletteRow inherits Rectangle {
                             width: 16px;
                             height: 16px;
                             border-radius: 4px;
-                            background: root.active_color;
+                            background: root.visible_color;
                             border-width: 1px;
                             border-color: #ffffff50;
                         }
                     }
 
                     Text {
-                        text: root.active_color_hex;
+                        text: root.visible_color_hex;
                         font-size: 11px;
                         font-weight: 700;
                         color: AppTheme.text_secondary;

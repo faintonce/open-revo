@@ -459,8 +459,10 @@ export component MainWindow inherits Window {
     in-out property <int> kb_direction: 0;
     in-out property <int> kb_brightness: 3;
     in-out property <int> kb_speed: 2;
+    in-out property <int> kb_speed_max: 4;
     in-out property <string> kb_color_hex: "#6366F1";
     in-out property <color> kb_color: #6366f1;
+    in-out property <[color]> kb_cycle_colors: [#D30607, #D55B0A, #D4A906, #05D308, #0709D6, #D308D6];
 
     in-out property <[BrfxScriptItem]> custom_scripts: [];
     in-out property <string> custom_script_id: "kamehameha";
@@ -524,6 +526,9 @@ export component MainWindow inherits Window {
     callback set_kb_brightness(int);
     callback set_kb_speed(int);
     callback set_kb_color(string, color);
+    callback set_kb_cycle_color(int, color);
+    callback reset_kb_cycle_colors();
+    callback request_kb_cycle_colors();
     callback select_custom_script_id(string);
     callback refresh_custom_scripts();
     callback view_custom_script_source(string);
@@ -1150,8 +1155,10 @@ export component MainWindow inherits Window {
         kb_direction <=> root.kb_direction;
         kb_brightness <=> root.kb_brightness;
         kb_speed <=> root.kb_speed;
+        kb_speed_max: root.kb_speed_max;
         kb_color_hex <=> root.kb_color_hex;
         kb_color <=> root.kb_color;
+        kb_cycle_colors <=> root.kb_cycle_colors;
         custom_scripts: root.custom_scripts;
         custom_script_id <=> root.custom_script_id;
         custom_script_name <=> root.custom_script_name;
@@ -1213,6 +1220,9 @@ export component MainWindow inherits Window {
         set_kb_brightness(b) => { root.set_kb_brightness(b); }
         set_kb_speed(s) => { root.set_kb_speed(s); }
         set_kb_color(hex, c) => { root.set_kb_color(hex, c); }
+        set_kb_cycle_color(i, c) => { root.set_kb_cycle_color(i, c); }
+        reset_kb_cycle_colors => { root.reset_kb_cycle_colors(); }
+        request_kb_cycle_colors => { root.request_kb_cycle_colors(); }
         select_custom_script_id(id) => { root.select_custom_script_id(id); }
         refresh_custom_scripts() => { root.refresh_custom_scripts(); }
         view_custom_script_source(fn) => { root.view_custom_script_source(fn); }
