@@ -136,7 +136,7 @@
     "classic_webview_desc": "Slint native UI is default (~4MB RAM). Enable to switch to WebView2 (requires restart)",
     "restart_to_apply": "Restart",
     "unlock_bat_row_title": "Unlock Battery Power Limit",
-    "igpu_unlock_row_title": "iGPU-only mode unlock",
+    "igpu_unlock_row_title": "Unlock iGPU-only mode",
     "igpu_unlock_row_desc": "The native UI only offers iGPU-only after unlocking. Dual-mode chassis stay behind the hardware guard, and you can lock it again here at any time.",
     "igpu_unlock_badge_locked": "Safety locked",
     "igpu_unlock_badge_unlocked": "Unlocked",

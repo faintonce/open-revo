@@ -101,7 +101,7 @@ export component DashboardGpuView inherits Rectangle {
     // Callbacks
     callback set_tuning_enabled(bool);
     callback set_gpu_mode(string, bool); // mode, restart_immediately
-    callback unlock_igpu(bool);          // true=解锁极客模式，false=恢复锁定
+    callback unlock_igpu(bool);          // true=解锁，false=恢复锁定
     callback change_brightness(int);
     callback switch_hz(int);
     callback toggle_auto_min_hz();
@@ -250,7 +250,7 @@ export component DashboardGpuView inherits Rectangle {
         background: AppTheme.accent_active.transparentize(50%);
     }
 
-    // 6.5 核显模式极客解锁确认
+    // 6.5 核显模式解锁确认
     if root.show_unlock_confirm: IgpuUnlockModal {
         unlocking: true;
         lock_reason: root.igpu_lock_reason;

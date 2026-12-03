@@ -15,7 +15,7 @@ export component SystemSwitchesCard inherits Rectangle {
     in-out property <bool> unlock_battery_limit: false;
     callback request_toggle_unlock_battery();
 
-    // 核显模式极客解锁（与显卡页的锁定徽标共用同一个配置开关）
+    // 核显模式解锁（与显卡页的锁定徽标共用同一个配置开关）
     in-out property <bool> user_unlocked: false;
     callback toggle_igpu_unlock(bool);
 
@@ -459,7 +459,7 @@ export component SystemSwitchesCard inherits Rectangle {
         }
 
         // =====================================================================
-        // Row 2.5: 核显模式极客解锁 (iGPU Only Unlock)
+        // Row 2.5: 核显模式解锁 (iGPU Only Unlock)
         // =====================================================================
         HorizontalLayout {
             alignment: space-between;

@@ -1,7 +1,7 @@
 import { AppTheme } from "../../theme.slint";
 import { AppI18n } from "../../i18n.slint";
 
-// 核显模式「极客解锁」确认弹窗
+// 核显模式解锁确认弹窗
 // 从 MUX 卡片的锁定徽标点开：解锁需要勾选风险确认；已解锁时同一入口用于回锁。
 // 颜色全部走 AppTheme token，跟随明暗主题，不写死具体色值。
 export component IgpuUnlockModal inherits Rectangle {
@@ -72,25 +72,28 @@ export component IgpuUnlockModal inherits Rectangle {
                     VerticalLayout {
                         alignment: center;
                         Rectangle {
-                            width: 15px;
-                            height: 15px;
+                            width: 18px;
+                            height: 18px;
                             border-radius: 3px;
                             border-width: 1px;
                             border-color: root.risk_confirmed ? AppTheme.accent_gold : AppTheme.border_medium;
                             background: transparent;
 
-                            check_box := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.risk_confirmed = !root.risk_confirmed; }
-                            }
-
-                            if root.risk_confirmed : Text {
-                                text: "✓";
-                                font-size: 12px;
+                            // 对勾始终存在，未勾选时为空串：避免条件元素导致的排版/绘制问题
+                            Text {
+                                width: 100%;
+                                height: 100%;
+                                text: root.risk_confirmed ? "✓" : "";
+                                font-size: 13px;
                                 font-weight: 800;
                                 color: AppTheme.accent_gold;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
+                            }
+
+                            check_box := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.risk_confirmed = !root.risk_confirmed; }
                             }
                         }
                     }

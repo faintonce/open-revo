@@ -10,7 +10,7 @@ export component MuxSwitchCard inherits Rectangle {
     in-out property <bool> is_intel: true;
     in-out property <bool> is_thin_and_light: false;
     in-out property <string> igpu_lock_reason: "";
-    in-out property <bool> user_unlocked: false;      // 极客解锁是否已开启
+    in-out property <bool> user_unlocked: false;      // 是否已解锁
     in-out property <bool> can_unlock_igpu: false;    // 当前是否允许点开解锁弹窗
 
     // 点击锁定徽标时向上层请求打开解锁弹窗

@@ -136,7 +136,7 @@
     "classic_webview_desc": "默认使用 Slint 原生渲染引擎（低内存、零延迟）。开启后切换回经典 Web 前端（需要重启生效）",
     "restart_to_apply": "重启生效",
     "unlock_bat_row_title": "解除离电限制",
-    "igpu_unlock_row_title": "核显模式极客解锁",
+    "igpu_unlock_row_title": "核显模式解锁",
     "igpu_unlock_row_desc": "解锁后原生界面才允许选「仅核显」；双模机型仍会被硬件闸门拦截，可随时在此回锁。",
     "igpu_unlock_badge_locked": "安全锁定",
     "igpu_unlock_badge_unlocked": "已解锁",
