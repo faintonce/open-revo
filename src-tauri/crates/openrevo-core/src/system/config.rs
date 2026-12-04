@@ -14,6 +14,11 @@ pub struct AppConfig {
     pub power_mode_ac: u8,        // 1: Office, 2: Balance, 3: Beast, 4: Custom (Preferred mode on AC power)
     #[serde(default = "default_power_mode_battery")]
     pub power_mode_battery: u8,   // 1: Office, 2: Balance (Preferred mode on Battery power)
+    /// Latest Kernel-Boot event record handled by abnormal-shutdown recovery.
+    #[serde(default)]
+    pub last_recovered_kernel_boot_event_id: u64,
+    #[serde(default)]
+    pub abnormal_shutdown_warning_pending: bool,
     #[serde(default)]
     pub fan_boost: bool,          // true / false
     #[serde(default = "default_battery_limit")]
@@ -449,6 +454,8 @@ impl Default for AppConfig {
             power_mode: 2,          // Default Balance
             power_mode_ac: 3,       // Default Beast on AC
             power_mode_battery: 2,  // Default Balance on Battery
+            last_recovered_kernel_boot_event_id: 0,
+            abnormal_shutdown_warning_pending: false,
             fan_boost: false,
             battery_limit: 80,      // Default 80% battery protection
             win_key_locked: false,
