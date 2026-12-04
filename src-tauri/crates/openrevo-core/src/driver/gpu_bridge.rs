@@ -1254,35 +1254,11 @@ pub fn probe_gpu_tuning_capabilities() -> GpuTuningCapabilities {
 
     let (def_w, max_w) = query_nvidia_power_limits_static().unwrap_or((0, 0));
 
-    // Authoritative Hardware Physical DB Capacity:
-    // 1. RTX 30-series / Ampere Architecture:
-    //    Prioritize the centrally signed ChassisArchitectureTier::DualModeAmpere (from SPI Flash NVRAM ground truth).
-    //    NVIDIA Dynamic Boost 2.0 physical hardware cap is strictly 15W across mainstream GA106/GA104 mobile silicon:
-    //    - RTX 3060 (130W max): 115W Base + 15W DB (never 105W + 25W!).
-    //    - RTX 3070 (140W max): 125W Base + 15W DB (never 115W + 25W!).
-    //    Only extreme high-end Ampere cards (RTX 3070 Ti / 3080 / 3080 Ti with max_w >= 150W) feature 25W DB.
-    // 2. RTX 40-series (ModernAda) & RTX 50-series (NextGenBlackwell):
-    //    - Full-power tier (max_w >= 140W, e.g. 140W RTX 4060/4070/5060, 175W RTX 4080/4090/5080): 25W DB.
-    //    - Sub-140W tiers (e.g. 130W tier with 115W Base + 15W DB, 115W tier with 100W Base + 15W DB): 15W DB.
-    // NEVER read dynamic runtime setpoint register ADDR_DB_WATTS1 (which holds the active user/system slider value, e.g. 5W when DB is OFF)!
-    let tier = crate::hal::get_chassis_architecture_tier();
-    let is_ampere_30_series = tier == crate::hal::ChassisArchitectureTier::DualModeAmpere || gen == 30;
-
-    let hardware_db_cap: u32 = if is_ampere_30_series {
-        if max_w >= 150 {
-            25
-        } else {
-            15
-        }
-    } else if max_w >= 140 {
-        25
-    } else {
-        15
-    };
-
     if def_w > 0 && max_w > 0 {
-        // Universal Zero-Hardcoding Mathematical Algorithm:
+        // Derive DB capacity from this GPU's own VBIOS limits instead of imposing
+        // a generation-wide 15W ceiling. Keep the EC protocol range as the only cap.
         let delta = max_w.saturating_sub(def_w) as u32;
+        let hardware_db_cap = derive_hardware_db_cap(delta);
 
         if delta > 0 && delta <= 25 {
             // Standard discrete envelope where default_limit == Base TGP (e.g. RTX 4080/4090 or fixed-power cards)
@@ -1359,6 +1335,18 @@ pub fn probe_gpu_tuning_capabilities() -> GpuTuningCapabilities {
     }
 }
 
+
+/// Derive the DB cap from the VBIOS envelope, bounded only by the EC protocol.
+/// A zero delta is ambiguous (not a reported 0W capability), so retain a
+/// conservative fallback until a richer hardware capability source is available.
+fn derive_hardware_db_cap(vbios_delta_watts: u32) -> u32 {
+    if vbios_delta_watts == 0 {
+        15
+    } else {
+        vbios_delta_watts.min(35)
+    }
+}
+
 /// Resilient numeric parser for telemetry values from nvidia-smi / external CLIs.
 /// Seamlessly handles both integer format ("45") and floating-point format ("45.0", "45.2"),
 /// as well as whitespace padding or potential driver locale differences.
@@ -1405,6 +1393,15 @@ pub fn parse_flexible_f32(s: &str) -> Option<f32> {
 mod tests {
     const DEFAULT_VRAM_MB: u64 = 8192;
     use super::*;
+
+    #[test]
+    fn dynamic_boost_cap_uses_vbios_delta_without_ampere_generation_ceiling() {
+        assert_eq!(derive_hardware_db_cap(15), 15);
+        assert_eq!(derive_hardware_db_cap(25), 25);
+        assert_eq!(derive_hardware_db_cap(30), 30);
+        assert_eq!(derive_hardware_db_cap(40), 35);
+        assert_eq!(derive_hardware_db_cap(0), 15);
+    }
 
     #[test]
     fn test_parse_flexible_numbers() {
