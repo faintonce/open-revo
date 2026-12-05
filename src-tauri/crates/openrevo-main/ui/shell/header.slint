@@ -8,7 +8,11 @@ export component DashboardHeader inherits Rectangle {
     in-out property <string> title: AppI18n.tr(AppI18n.rev, "shell.tab_overview");
     in-out property <string> subtitle: AppI18n.tr(AppI18n.rev, "shell.sub_overview");
 
+    in-out property <bool> oem_installed: false;
+    in-out property <bool> oem_running: false;
+
     callback toggle_theme();
+    callback toggle_oem();
     callback collapse_to_mini();
     callback toggle_fullscreen();
     callback minimize_clicked();
@@ -61,6 +65,56 @@ export component DashboardHeader inherits Rectangle {
             HorizontalLayout {
                 spacing: 4px;
                 alignment: end;
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 22px;
+                        border-radius: AppTheme.radius_xs;
+                        background: root.oem_installed && root.oem_running
+                            ? AppTheme.accent_gold.transparentize(85%)
+                            : (t_oem.has-hover ? AppTheme.surface_card_hover : AppTheme.surface_pill);
+                        border-width: 1px;
+                        border-color: root.oem_installed && root.oem_running
+                            ? AppTheme.accent_gold.transparentize(65%)
+                            : AppTheme.border_subtle;
+
+                        t_oem := TouchArea {
+                            enabled: root.oem_installed;
+                            mouse-cursor: pointer;
+                            clicked => { root.toggle_oem(); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 7px;
+                            padding-right: 7px;
+                            spacing: 4px;
+                            alignment: center;
+                            VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    source: root.oem_installed && !root.oem_running
+                                        ? @image-url("../assets/icons/refresh-cw.svg")
+                                        : @image-url("../assets/icons/shield.svg");
+                                    width: 11px;
+                                    height: 11px;
+                                    colorize: !root.oem_installed ? AppTheme.text_muted
+                                        : root.oem_running ? AppTheme.accent_gold : AppTheme.text_secondary;
+                                }
+                            }
+                            Text {
+                                text: !root.oem_installed ? AppI18n.tr(AppI18n.rev, "drawer.oem_not_detected")
+                                    : root.oem_running ? AppI18n.tr(AppI18n.rev, "drawer.takeover_oem")
+                                    : AppI18n.tr(AppI18n.rev, "drawer.restore_oem");
+                                font-size: 10px;
+                                font-weight: 600;
+                                color: !root.oem_installed ? AppTheme.text_muted
+                                    : root.oem_running ? AppTheme.accent_gold : AppTheme.text_secondary;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
 
                 // Palette Theme Toggle (28x28 Icon Button)
                 Rectangle {
