@@ -111,13 +111,15 @@ pub fn replay_gpu_power_for_active_mode() {
             } else {
                 max_offset
             };
-            let _ = actuator.apply_gpu_state(
+            if let Err(err) = actuator.apply_custom_gpu_state(
                 Some(profile.gpu_super_perf),
                 Some(target_db_en),
                 Some(target_db_watts),
                 Some(target_offset),
                 "Post-Probe Custom Mode Replay",
-            );
+            ) {
+                crate::log_warn!("ACTUATOR", "Custom GPU power replay failed: {}", err);
+            }
         }
         _ => {}
     }
@@ -576,7 +578,8 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
             //   When enabled, unlocks GPU hardware overclocking via NVAPI.
             //   When disabled, resets GPU clock offsets to 0 and allows strict Dynamic Boost power budgeting.
             let cur_clamp = wmi_ec::wmi_read_ec(wmi_ec::ADDR_FAN_BOOST_CLAMP).unwrap_or(0);
-            let super_bit = if gpu_caps.supports_gpu_tuning && profile.gpu_super_perf {
+            let custom_ctgp = gpu_caps.custom_super_perf_ctgp.is_some();
+            let super_bit = if gpu_caps.supports_gpu_tuning && profile.gpu_super_perf && !custom_ctgp {
                 wmi_ec::SUPER_PERF_BIT
             } else {
                 0
@@ -645,13 +648,15 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
                     max_base.saturating_sub(floor)
                 };
 
-                let _ = actuator.apply_gpu_state(
+                if let Err(err) = actuator.apply_custom_gpu_state(
                     Some(profile.gpu_super_perf),
                     Some(target_db_en),
                     Some(target_db_watts),
                     Some(target_offset),
                     "Custom Mode Profile Truth",
-                );
+                ) {
+                    crate::log_warn!("ACTUATOR", "Custom GPU power update failed: {}", err);
+                }
             } else if gpu_caps.is_pending {
                 crate::log_info!("POWER_MODE", "Custom Mode: GPU capabilities pending, deferring EC GPU power write.");
             }
@@ -776,11 +781,15 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
             );
         }
         let cfg = crate::system::config::load_config();
-        if cfg.custom_profile.gpu_super_perf && (raw_fan_clamp & wmi_ec::SUPER_PERF_BIT) == 0 {
-            crate::log_warn!(
-                "CUSTOM_TRACE",
-                "[CRITICAL ANOMALY] Super Performance requested but hardware clamp bit is 0!"
-            );
+        let gpu_caps = crate::driver::gpu_bridge::probe_gpu_tuning_capabilities();
+        if cfg.custom_profile.gpu_super_perf && !gpu_caps.is_pending && gpu_caps.supports_gpu_tuning {
+            if let Some(target) = gpu_caps.custom_super_perf_ctgp {
+                if raw_tgp_offset != target.offset_watts || raw_db_ctrl1 & 0x07 != 0x05 || raw_db_watts1 != target.db_watts {
+                    crate::log_warn!("CUSTOM_TRACE", "Custom Super Performance cTGP state changed after EC latch");
+                }
+            } else if (raw_fan_clamp & wmi_ec::SUPER_PERF_BIT) == 0 {
+                crate::log_warn!("CUSTOM_TRACE", "Super Performance requested but hardware clamp bit is 0");
+            }
         }
         if raw_turbo_flag != 0 {
             crate::log_warn!(

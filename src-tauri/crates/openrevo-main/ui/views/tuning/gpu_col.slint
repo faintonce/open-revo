@@ -1,6 +1,14 @@
 import { AppTheme } from "../../theme.slint";
 import { AppI18n } from "../../i18n.slint";
 
+export struct SuperPerfCtgpDisplay {
+    available: bool,
+    base_tgp_watts: int,
+    offset_watts: int,
+    db_watts: int,
+    total_tgp_watts: int,
+}
+
 export component GpuTuningCol inherits Rectangle {
     background: AppTheme.surface_card;
     border-radius: AppTheme.radius_md;
@@ -24,6 +32,7 @@ export component GpuTuningCol inherits Rectangle {
     in-out property <int> ctgp_floor_watts: 50;
     in-out property <int> ctgp_max_watts: 115;
     in-out property <int> max_db_watts: 25;
+    in-out property <SuperPerfCtgpDisplay> custom_super_perf_ctgp;
     in-out property <bool> is_mode_locked: false;
 
     // Factory Power Presets (模具原厂建议功耗参考)
@@ -48,11 +57,16 @@ export component GpuTuningCol inherits Rectangle {
     property <bool> effective_super_perf: root.is_mode_locked ? true : root.super_perf;
     property <int> effective_core_offset: root.effective_super_perf ? root.core_offset : 0;
     property <int> effective_mem_offset: root.effective_super_perf ? root.mem_offset : 0;
-    property <int> effective_base_watts: root.effective_super_perf ?
-        (root.supports_ctgp ? root.ctgp_max_watts : root.base_tgp) :
-        (root.supports_ctgp ? root.ctgp_watts : root.base_tgp);
-    property <int> effective_db_watts: (root.effective_super_perf || root.db_enabled) ?
-        (root.effective_super_perf ? root.max_db_watts : root.db_watts) : 0;
+    property <bool> show_ctgp_target: root.effective_super_perf && root.custom_super_perf_ctgp.available;
+    property <int> effective_base_watts: root.supports_ctgp
+        ? (root.effective_super_perf ? root.ctgp_max_watts : root.ctgp_watts)
+        : root.base_tgp;
+    property <bool> effective_db_enabled: root.show_ctgp_target
+        ? root.custom_super_perf_ctgp.db_watts > 0
+        : root.effective_super_perf || root.db_enabled;
+    property <int> effective_db_watts: root.show_ctgp_target
+        ? root.custom_super_perf_ctgp.db_watts
+        : root.effective_db_enabled ? (root.effective_super_perf ? root.max_db_watts : root.db_watts) : 0;
 
     VerticalLayout {
         padding: 10px;
@@ -473,7 +487,7 @@ export component GpuTuningCol inherits Rectangle {
                     HorizontalLayout {
                         spacing: 8px;
                         Text {
-                            text: (root.effective_super_perf || root.db_enabled) ? ("+" + root.effective_db_watts + " W") : AppI18n.tr(AppI18n.rev, "tuning.off");
+                            text: root.effective_db_enabled ? ("+" + root.effective_db_watts + " W") : AppI18n.tr(AppI18n.rev, "tuning.off");
                             font-size: 11px;
                             font-weight: 700;
                             color: #10b981;
@@ -484,9 +498,9 @@ export component GpuTuningCol inherits Rectangle {
                             width: 36px;
                             height: 20px;
                             border-radius: 10px;
-                            background: (root.effective_super_perf || root.db_enabled) ? #10b981 : AppTheme.surface_card;
+                            background: root.effective_db_enabled ? #10b981 : AppTheme.surface_card;
                             border-width: 1px;
-                            border-color: (root.effective_super_perf || root.db_enabled) ? #10b981 : AppTheme.border_medium;
+                            border-color: root.effective_db_enabled ? #10b981 : AppTheme.border_medium;
 
                             TouchArea {
                                 mouse-cursor: root.effective_super_perf ? not-allowed : pointer;
@@ -498,7 +512,7 @@ export component GpuTuningCol inherits Rectangle {
                             }
 
                             Rectangle {
-                                x: (root.effective_super_perf || root.db_enabled) ? 18px : 2px;
+                                x: root.effective_db_enabled ? 18px : 2px;
                                 y: 2px;
                                 width: 14px;
                                 height: 14px;
@@ -526,7 +540,7 @@ export component GpuTuningCol inherits Rectangle {
                         // Thumb
                         Rectangle {
                             x: (parent.width - self.width) * Math.clamp(
-                                (root.effective_super_perf ? (root.max_db_watts - 5) : (root.db_watts - 5)) / Math.max(1, root.max_db_watts - 5),
+                                (root.effective_super_perf ? root.effective_db_watts - 5 : root.db_watts - 5) / Math.max(1, root.max_db_watts - 5),
                                 0, 1
                             );
                             y: (parent.height - self.height) / 2;
@@ -602,7 +616,13 @@ export component GpuTuningCol inherits Rectangle {
                 }
 
                 Text {
-                    text: (root.effective_base_watts + root.effective_db_watts) + AppI18n.tr(AppI18n.rev, "tuning.w_base_prefix") + root.effective_base_watts + "W + DB " + root.effective_db_watts + "W)";
+                    text: root.show_ctgp_target
+                        ? root.custom_super_perf_ctgp.total_tgp_watts + AppI18n.tr(AppI18n.rev, "tuning.w_base_prefix")
+                            + root.custom_super_perf_ctgp.base_tgp_watts + "W + cTGP "
+                            + root.custom_super_perf_ctgp.offset_watts + "W)"
+                        : (root.effective_base_watts + root.effective_db_watts)
+                            + AppI18n.tr(AppI18n.rev, "tuning.w_base_prefix")
+                            + root.effective_base_watts + "W + DB " + root.effective_db_watts + "W)";
                     font-size: 13px;
                     font-weight: 800;
                     color: #38bdf8;

@@ -1158,6 +1158,14 @@ pub fn get_global_gpu() -> SharedGpuBridge {
     GLOBAL_GPU.get_or_init(|| Arc::new(Mutex::new(GpuBridge::auto_load()))).clone()
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug)]
+pub struct CustomSuperPerfCtgpTarget {
+    pub base_tgp_watts: u16,
+    pub offset_watts: u8,
+    pub db_watts: u8,
+    pub total_tgp_watts: u16,
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct GpuTuningCapabilities {
     pub gpu_generation: u32,
@@ -1170,12 +1178,15 @@ pub struct GpuTuningCapabilities {
     pub base_tgp_max_watts: u32,
     pub max_db_watts: u32,
     pub max_total_tgp: u32,
+    /// Configured Super Performance target for compatible Ampere ECs.
+    #[serde(default)]
+    pub custom_super_perf_ctgp: Option<CustomSuperPerfCtgpTarget>,
     #[serde(default)]
     pub is_pending: bool,
 }
 
-/// Helper: Autonomous GPU generation extraction purely for display metadata.
-/// Under Hardware Truth principles, generation strings NEVER govern or throttle tuning capabilities.
+/// Extract the GPU series for display and generation-specific firmware routing.
+/// Power limits are derived separately from the driver-reported VBIOS envelope.
 pub fn extract_gpu_generation(gpu_name: &str) -> u32 {
     let name_upper = gpu_name.to_uppercase();
     if name_upper.contains("RTX 60") || name_upper.contains("RTX60") {
@@ -1194,6 +1205,27 @@ pub fn extract_gpu_generation(gpu_name: &str) -> u32 {
         10
     } else {
         0
+    }
+}
+
+fn ampere_super_perf_ctgp_target(
+    generation: u32,
+    uses_tongfang_ec: bool,
+    default_limit: u16,
+    max_limit: u16,
+) -> Option<CustomSuperPerfCtgpTarget> {
+    let headroom = max_limit.saturating_sub(default_limit);
+    // Use the fixed-base VBIOS envelope observed on Ampere. A wide envelope
+    // may describe down-regulation from a lower floor and follows its own path.
+    if generation == 30 && uses_tongfang_ec && default_limit > 0 && (1..=25).contains(&headroom) {
+        Some(CustomSuperPerfCtgpTarget {
+            base_tgp_watts: default_limit,
+            offset_watts: headroom as u8,
+            db_watts: 0,
+            total_tgp_watts: max_limit,
+        })
+    } else {
+        None
     }
 }
 
@@ -1223,6 +1255,7 @@ pub fn probe_gpu_tuning_capabilities() -> GpuTuningCapabilities {
             base_tgp_max_watts: 0,
             max_db_watts: 0,
             max_total_tgp: 0,
+            custom_super_perf_ctgp: None,
             is_pending: false,
         };
     }
@@ -1248,6 +1281,7 @@ pub fn probe_gpu_tuning_capabilities() -> GpuTuningCapabilities {
             base_tgp_max_watts: 0,
             max_db_watts: 0,
             max_total_tgp: 0,
+            custom_super_perf_ctgp: None,
             is_pending: false,
         };
     }
@@ -1265,6 +1299,11 @@ pub fn probe_gpu_tuning_capabilities() -> GpuTuningCapabilities {
             let full_base = def_w as u32;
             let full_total = max_w as u32;
             let full_db = delta;
+            let uses_tongfang_ec = gen == 30
+                && crate::hal::declarative::load_matched_manifest().is_none()
+                && (crate::driver::wmi_ec::is_acpi_driver_available()
+                    || crate::hal::platform_probe::get_platform_channel()
+                        == crate::hal::platform_probe::PlatformChannelKind::TongfangAcpiKernel);
             GpuTuningCapabilities {
                 gpu_generation: gen,
                 gpu_name,
@@ -1276,6 +1315,9 @@ pub fn probe_gpu_tuning_capabilities() -> GpuTuningCapabilities {
                 base_tgp_max_watts: full_base,
                 max_db_watts: full_db,
                 max_total_tgp: full_total,
+                custom_super_perf_ctgp: ampere_super_perf_ctgp_target(
+                    gen, uses_tongfang_ec, def_w, max_w,
+                ),
                 is_pending: false,
             }
         } else if delta > 25 {
@@ -1295,6 +1337,7 @@ pub fn probe_gpu_tuning_capabilities() -> GpuTuningCapabilities {
                 base_tgp_max_watts: true_base_tgp,
                 max_db_watts: true_max_db,
                 max_total_tgp: max_w as u32,
+                custom_super_perf_ctgp: None,
                 is_pending: false,
             }
         } else {
@@ -1312,6 +1355,7 @@ pub fn probe_gpu_tuning_capabilities() -> GpuTuningCapabilities {
                 base_tgp_max_watts: true_base_tgp,
                 max_db_watts: true_max_db,
                 max_total_tgp: max_w as u32,
+                custom_super_perf_ctgp: None,
                 is_pending: false,
             }
         }
@@ -1330,6 +1374,7 @@ pub fn probe_gpu_tuning_capabilities() -> GpuTuningCapabilities {
             base_tgp_max_watts: 0,
             max_db_watts: 0,
             max_total_tgp: 0,
+            custom_super_perf_ctgp: None,
             is_pending: true,
         }
     }
@@ -1393,6 +1438,21 @@ pub fn parse_flexible_f32(s: &str) -> Option<f32> {
 mod tests {
     const DEFAULT_VRAM_MB: u64 = 8192;
     use super::*;
+
+    #[test]
+    fn ampere_super_perf_ctgp_uses_reported_fixed_base_headroom() {
+        let target = ampere_super_perf_ctgp_target(30, true, 115, 140).unwrap();
+        assert_eq!(target.base_tgp_watts, 115);
+        assert_eq!(target.offset_watts, 25);
+        assert_eq!(target.db_watts, 0);
+        assert_eq!(target.total_tgp_watts, 140);
+        assert_eq!(ampere_super_perf_ctgp_target(30, true, 115, 130).unwrap().offset_watts, 15);
+        assert!(ampere_super_perf_ctgp_target(30, true, 115, 115).is_none());
+        assert!(ampere_super_perf_ctgp_target(30, true, 50, 140).is_none());
+        assert!(ampere_super_perf_ctgp_target(30, true, 0, 25).is_none());
+        assert!(ampere_super_perf_ctgp_target(30, false, 115, 140).is_none());
+        assert!(ampere_super_perf_ctgp_target(40, true, 115, 140).is_none());
+    }
 
     #[test]
     fn dynamic_boost_cap_uses_vbios_delta_without_ampere_generation_ceiling() {

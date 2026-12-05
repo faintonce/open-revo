@@ -234,6 +234,7 @@ pub mod ec {
     pub const ADDR_PL2_LOW: u16 = 0;
     pub const ADDR_PL2_HIGH: u16 = 0;
     pub const ADDR_TGP_OFFSET: u16 = 0;
+    pub const ADDR_TGP_OFFSET_READBACK: u16 = 0;
     pub const ADDR_OFFICE_PL1: u16 = 0;
     pub const ADDR_OFFICE_PL2: u16 = 0;
     pub const ADDR_OFFICE_PL4: u16 = 0;

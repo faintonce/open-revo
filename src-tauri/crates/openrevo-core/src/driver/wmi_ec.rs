@@ -977,10 +977,30 @@ pub fn set_gpu_ctgp(enable: bool, watts: u8) -> bool {
 /// - ADDR_DB_FLAG1: asserted to 0xFF (OEM GCU driver contract handshake)
 /// - Full-power cards: ADDR_TGP_OFFSET asserted to 0x00, ADDR_DB_WATTS1 asserted to target_db
 /// - Non-full-power cards: ADDR_TGP_OFFSET asserted to relative offset, ADDR_DB_WATTS1 asserted to target_db
-pub fn heal_gpu_power_contract(super_perf_enable: bool, target_db_watts: Option<u8>) -> bool {
+pub fn heal_gpu_power_contract(
+    super_perf_enable: bool,
+    target_db_watts: Option<u8>,
+    custom_db_enabled: Option<bool>,
+) -> bool {
     let caps = crate::driver::gpu_bridge::probe_gpu_tuning_capabilities();
-    if !caps.supports_gpu_tuning {
+    if !caps.supports_gpu_tuning || caps.is_pending {
         return true;
+    }
+
+    if let Some(db_enabled) = custom_db_enabled.filter(|_| caps.custom_super_perf_ctgp.is_some()) {
+        return match crate::system::actuator::UnifiedPowerActuator::global().apply_custom_gpu_state(
+            Some(super_perf_enable),
+            Some(db_enabled),
+            target_db_watts,
+            None,
+            "Custom GPU Power Restore",
+        ) {
+            Ok(_) => true,
+            Err(err) => {
+                crate::log_warn!("EC_TUNING", "Custom GPU power restore failed: {}", err);
+                false
+            }
+        };
     }
 
     // 1. Align ADDR_FAN_BOOST_CLAMP Bit 4 (Super Performance / HWOC Gate) on modern EC platforms
