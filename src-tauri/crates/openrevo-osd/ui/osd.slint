@@ -8,6 +8,7 @@ export component OsdWindow inherits Window {
     default-font-family: font_family;
 
     in-out property <bool> is_active: false;
+    in-out property <bool> is_warning: false;
     in-out property <string> mode_title: "狂暴模式";
     in-out property <color> accent_color: #ef4444;
     in-out property <color> accent_bg: #ef444425;
@@ -32,7 +33,7 @@ export component OsdWindow inherits Window {
     property <bool> is_pill: !is_cinema && !is_fade;
 
     card := Rectangle {
-        width: (is_cinema ? 280px : (is_fade ? 320px : 300px)) * osd_scale;
+        width: (is_warning ? 470px : (is_cinema ? 280px : (is_fade ? 320px : 300px))) * osd_scale;
         height: (is_cinema ? 68px : (is_fade ? 74px : 76px)) * osd_scale;
         x: (osd_position == "top-left" || osd_position == "left" || osd_position == "bottom-left") ? 0px
             : ((osd_position == "top-right" || osd_position == "right") ? (parent.width - self.width)
