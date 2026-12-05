@@ -390,6 +390,16 @@ pub fn trigger_ec_action(mask: u8) -> bool {
     wmi_modify_ec(ADDR_TRIGGER_BYTE, |cur| cur | mask).is_some()
 }
 
+/// Re-latch the custom power table after its source registers have been written.
+/// The trigger is a command: always write it, even when the previous byte matches.
+pub(crate) fn latch_custom_power_settings() -> bool {
+    let _guard = ACPI_MUTEX.lock();
+    let Some(trigger) = raw_driver_read_ec(ADDR_TRIGGER_BYTE) else {
+        return false;
+    };
+    raw_driver_write_ec(ADDR_TRIGGER_BYTE, (trigger & TRIGGER_USB_CHARGE) | TRIGGER_RGB_KB)
+}
+
 pub fn is_fan_boost_active() -> bool {
     let is_tongfang_hardware = is_acpi_driver_available()
         || crate::hal::platform_probe::is_tongfang_family()

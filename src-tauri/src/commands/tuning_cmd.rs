@@ -1064,6 +1064,12 @@ pub fn apply_live_custom_tweak_internal(
             let target_offset = ctgp_watts.map(|w| w.saturating_sub(caps.ctgp_floor_watts as u8));
             let label = "Custom Profile Live Tweak";
             if cfg.power_mode == 4 {
+                // Use the profile's DB fallback when enabling the exclusive Ampere path.
+                let (db_enabled, db_watts) = if super_perf == Some(true) && caps.custom_super_perf_ctgp.is_some() {
+                    (Some(cfg.custom_profile.gpu_db_enabled), Some(cfg.custom_profile.gpu_db_watts))
+                } else {
+                    (db_enabled, db_watts)
+                };
                 actuator.apply_custom_gpu_state(super_perf, db_enabled, db_watts, target_offset, label)?;
             } else {
                 actuator.apply_gpu_state(super_perf, db_enabled, db_watts, target_offset, label)?;
@@ -1154,13 +1160,13 @@ pub fn apply_gpu_tuning_state(
     label: Option<String>,
 ) -> Result<crate::system::actuator::UnifiedGpuStateTruth, String> {
     let lbl = label.unwrap_or_else(|| "UI Tuning State Dispatch".to_string());
-    crate::system::actuator::UnifiedPowerActuator::global().apply_gpu_state(
-        super_perf,
-        db_enabled,
-        db_watts,
-        offset_watts,
-        &lbl,
-    )
+    let cfg = crate::system::config::load_config();
+    let actuator = crate::system::actuator::UnifiedPowerActuator::global();
+    if cfg.power_mode == 4 {
+        actuator.apply_custom_gpu_state(super_perf, db_enabled, db_watts, offset_watts, &lbl)
+    } else {
+        actuator.apply_gpu_state(super_perf, db_enabled, db_watts, offset_watts, &lbl)
+    }
 }
 
 #[tauri::command]

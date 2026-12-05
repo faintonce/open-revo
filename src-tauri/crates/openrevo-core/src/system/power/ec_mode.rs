@@ -98,12 +98,13 @@ pub fn replay_gpu_power_for_active_mode() {
                 .find(|p| p.id == cfg.active_profile_id)
                 .map(|p| p.profile)
                 .unwrap_or(cfg.custom_profile);
-            let target_db_watts = if profile.gpu_super_perf {
+            let force_db = profile.gpu_super_perf && gpu_caps.custom_super_perf_ctgp.is_none();
+            let target_db_watts = if force_db {
                 max_db_cap
             } else {
                 profile.gpu_db_watts.clamp(5, max_db_cap)
             };
-            let target_db_en = profile.gpu_db_enabled || profile.gpu_super_perf;
+            let target_db_en = profile.gpu_db_enabled || force_db;
             let target_offset = if profile.gpu_super_perf {
                 max_offset
             } else if profile.gpu_ctgp_enabled && profile.gpu_ctgp_watts > 0 {
@@ -630,13 +631,14 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
             if gpu_caps.supports_gpu_tuning && !gpu_caps.is_pending {
                 let actuator = crate::system::actuator::UnifiedPowerActuator::global();
                 let max_db_cap = gpu_caps.max_db_watts.clamp(5, 35) as u8;
-                let target_db_watts = if profile.gpu_super_perf {
+                let force_db = profile.gpu_super_perf && gpu_caps.custom_super_perf_ctgp.is_none();
+                let target_db_watts = if force_db {
                     max_db_cap
                 } else {
                     profile.gpu_db_watts.clamp(5, max_db_cap)
                 };
 
-                let target_db_en = profile.gpu_db_enabled || profile.gpu_super_perf;
+                let target_db_en = profile.gpu_db_enabled || force_db;
 
                 let floor = gpu_caps.ctgp_floor_watts as u8;
                 let max_base = gpu_caps.base_tgp_max_watts as u8;
