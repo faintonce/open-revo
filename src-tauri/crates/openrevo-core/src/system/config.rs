@@ -1286,7 +1286,12 @@ fn read_config_document(path: &std::path::Path) -> Result<Option<(AppConfig, boo
     let mut migrate = fields.remove("hardware_snapshot").is_some();
     migrate |= fields.remove("custom_profile").is_some();
     migrate |= ["gpu_core_offset_max", "gpu_mem_offset_max", "gpu_offset_step"].iter().any(|key| !fields.contains_key(*key));
-    let cfg = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    let mut cfg: AppConfig = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    // Treat the old +105/+500 pair as the legacy quick OC default.
+    if cfg.gpu_oc_core_mhz == 105 && cfg.gpu_oc_mem_mhz == 500 {
+        cfg.gpu_oc_mem_mhz = default_gpu_oc_mem_mhz();
+        migrate = true;
+    }
     Ok(Some((cfg, migrate)))
 }
 
@@ -1305,11 +1310,6 @@ fn load_config_from_disk() -> AppConfig {
                 cfg.power_mode_ac = 4;
             }
             if cfg.power_mode_battery == 0 { cfg.power_mode_battery = if cfg.power_mode == 1 { 1 } else { 2 }; }
-            // Safety Guard: The legacy buggy default for gpu_oc_mem_mhz was 500 MHz, which caused
-            // GPU artifacting and crash on normal memory chips. Auto-heal legacy 500 back to 0 MHz.
-            if cfg.gpu_oc_mem_mhz == 500 {
-                cfg.gpu_oc_mem_mhz = 0;
-            }
             let profiles = list_profiles();
             if let Some(active) = profiles.iter().find(|p| p.id == cfg.active_profile_id).or_else(|| profiles.first()) {
                 cfg.active_profile_id = active.id.clone();
@@ -1582,15 +1582,35 @@ mod regression_tests {
     }
 
     #[test]
-    fn quick_gpu_oc_reads_explicit_offsets() {
-        for mem_offset in [0, 300] {
-            let cfg: AppConfig = serde_json::from_value(serde_json::json!({
-                "module_toggles": {},
-                "gpu_oc_core_mhz": 75,
-                "gpu_oc_mem_mhz": mem_offset,
-            })).unwrap();
-            assert_eq!((cfg.gpu_oc_core_mhz, cfg.gpu_oc_mem_mhz), (75, mem_offset));
+    fn quick_gpu_oc_migrates_only_old_default_pair() {
+        let path = std::env::temp_dir().join(format!("openrevo-oc-migration-{}.json", std::process::id()));
+        for (core, mem, expected_mem, expected_migration) in [
+            (105, 500, 250, true),
+            (75, 500, 500, false),
+            (0, 500, 500, false),
+            (105, 0, 0, false),
+            (105, 250, 250, false),
+            (105, 300, 300, false),
+        ] {
+            let mut cfg = isolated_config();
+            cfg.gpu_oc_core_mhz = core;
+            cfg.gpu_oc_mem_mhz = mem;
+            cfg.turbo_oc_enabled = true;
+            fs::write(&path, serde_json::to_vec(&cfg).unwrap()).unwrap();
+
+            let (loaded, migrate) = read_config_document(&path).unwrap().unwrap();
+            assert_eq!((loaded.gpu_oc_core_mhz, loaded.gpu_oc_mem_mhz), (core, expected_mem));
+            assert_eq!(migrate, expected_migration, "offsets: {core}/{mem}");
+            assert!(loaded.turbo_oc_enabled);
+
+            if migrate {
+                fs::write(&path, serde_json::to_vec(&loaded).unwrap()).unwrap();
+                let (reloaded, migrate_again) = read_config_document(&path).unwrap().unwrap();
+                assert_eq!((reloaded.gpu_oc_core_mhz, reloaded.gpu_oc_mem_mhz), (105, 250));
+                assert!(!migrate_again);
+            }
         }
+        fs::remove_file(path).unwrap();
     }
 
     #[test]
