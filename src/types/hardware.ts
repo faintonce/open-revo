@@ -62,6 +62,12 @@ export interface GpuTuningCapabilities {
   ctgp_floor_watts: number;    // Lowest hardware cTGP floor (e.g. 50W, 65W, 115W, 150W)
   base_tgp_max_watts: number;  // Max base TGP before DB (e.g. 90W, 115W, 150W)
   max_db_watts: number;        // Maximum Dynamic Boost watts (e.g. 25W)
+  custom_super_perf_ctgp?: {
+    base_tgp_watts: number;
+    offset_watts: number;
+    db_watts: number;
+    total_tgp_watts: number;
+  } | null;
   max_total_tgp: number;       // Physical maximum total TGP (e.g. 115W, 140W, 175W)
   is_pending?: boolean;        // True when GPU is waking up from D3Cold and power limits are pending
 }
