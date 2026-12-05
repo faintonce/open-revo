@@ -291,7 +291,7 @@ fn default_gpu_offset_step() -> u32 { 5 }
 fn default_gpu_core_offset_max() -> i32 { 250 }
 fn default_gpu_mem_offset_max() -> i32 { 1000 }
 fn default_gpu_oc_core_mhz() -> i32 { 105 }
-fn default_gpu_oc_mem_mhz() -> i32 { 0 }
+fn default_gpu_oc_mem_mhz() -> i32 { 250 }
 
 fn default_cpu_temp_target_min() -> u8 { 85 }
 fn default_cpu_temp_target_max() -> u8 { 95 }
@@ -1565,6 +1565,25 @@ mod regression_tests {
     use super::*;
     fn isolated_config() -> AppConfig {
         serde_json::from_value(serde_json::json!({"module_toggles": {}})).unwrap()
+    }
+
+    #[test]
+    fn quick_gpu_oc_defaults_for_missing_fields() {
+        let cfg = isolated_config();
+        assert_eq!((cfg.gpu_oc_core_mhz, cfg.gpu_oc_mem_mhz), (105, 250));
+        assert!(!cfg.turbo_oc_enabled);
+    }
+
+    #[test]
+    fn quick_gpu_oc_reads_explicit_offsets() {
+        for mem_offset in [0, 300] {
+            let cfg: AppConfig = serde_json::from_value(serde_json::json!({
+                "module_toggles": {},
+                "gpu_oc_core_mhz": 75,
+                "gpu_oc_mem_mhz": mem_offset,
+            })).unwrap();
+            assert_eq!((cfg.gpu_oc_core_mhz, cfg.gpu_oc_mem_mhz), (75, mem_offset));
+        }
     }
 
     #[test]
