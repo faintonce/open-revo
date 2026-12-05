@@ -241,6 +241,7 @@
     "autostart": "开机自启",
     "takeover_oem": "接管官方控制台",
     "restore_oem": "恢复官方控制台",
+    "oem_not_detected": "未检测到官方控制台",
     "expand_dashboard": "展开大面板",
     "gpu_mode_label": "显卡模式:",
     "gpu_dgpu_full": "独显直连 (dGPU)",
