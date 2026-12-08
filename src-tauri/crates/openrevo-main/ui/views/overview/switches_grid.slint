@@ -318,7 +318,7 @@ export component DashboardSwitchesGrid inherits Rectangle {
                         }
                     }
                     Text {
-                        text: !copilot_to_menu ? AppI18n.tr(AppI18n.rev, "overview.copilot_key") : AppI18n.tr(AppI18n.rev, "overview.copilot_menu");
+                        text: AppI18n.tr(AppI18n.rev, "overview.copilot_key");
                         font-size: 10.5px;
                         font-weight: !copilot_to_menu ? 700 : 500;
                         color: !copilot_to_menu ? #38bdf8 : AppTheme.text_primary;

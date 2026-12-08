@@ -361,7 +361,6 @@
     "win_locked": "Win заблокирована",
     "win_lock": "Блокировка Win",
     "copilot_key": "Copilot",
-    "copilot_menu": "Меню",
     "copilot_menu_tip": "Клавиша Copilot выключена (режим Меню): нажмите, чтобы снова включить Copilot",
     "copilot_default_tip": "Клавиша Copilot включена (по умолчанию): нажмите, чтобы выключить и переключить на Меню",
     "keep_awake": "Не давать уснуть",

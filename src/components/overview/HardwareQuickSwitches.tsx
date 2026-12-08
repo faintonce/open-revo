@@ -335,7 +335,7 @@ export const HardwareQuickSwitches: React.FC<HardwareQuickSwitchesProps> = ({
               </svg>
             </div>
             <div className="oem-switch-title">
-              {!switches.copilot_key ? trText('overview.copilot_key') : trText('overview.copilot_menu')}
+              {trText('overview.copilot_key')}
             </div>
           </div>
         )}

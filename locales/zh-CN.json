@@ -361,7 +361,6 @@
     "win_locked": "Win已锁",
     "win_lock": "Win键锁",
     "copilot_key": "Copilot键",
-    "copilot_menu": "菜单键",
     "copilot_menu_tip": "Copilot 键已关闭（当前为菜单键）：点击重新开启 Copilot 键",
     "copilot_default_tip": "Copilot 键已开启（默认）：点击关闭并转为菜单键 (Context Menu)",
     "keep_awake": "保持清醒",
