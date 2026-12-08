@@ -107,6 +107,14 @@ pub fn register(window: &MainWindow, ui_weak: slint::Weak<MainWindow>) {
     });
 
     let ui_cb = ui_weak.clone();
+    window.on_copilot_key_toggled(move || {
+        ipc::send_action_to_host("toggle_copilot_key", serde_json::json!({}));
+        if let Some(ui) = ui_cb.upgrade() {
+            ui.set_copilot_to_menu(!ui.get_copilot_to_menu());
+        }
+    });
+
+    let ui_cb = ui_weak.clone();
     window.on_autostart_toggled(move || {
         ipc::send_action_to_host("toggle_autostart", serde_json::json!({}));
         if let Some(ui) = ui_cb.upgrade() {

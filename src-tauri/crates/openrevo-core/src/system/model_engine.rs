@@ -1184,7 +1184,7 @@ pub fn detect_model_profile() -> ModelMatchResult {
 
 
 /// Helper: Get BaseBoard Product from Windows Registry
-fn get_baseboard_product() -> Option<String> {
+pub fn get_baseboard_product() -> Option<String> {
     #[cfg(windows)]
     unsafe {
         use windows::core::w;

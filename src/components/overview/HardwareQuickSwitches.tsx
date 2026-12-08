@@ -24,6 +24,7 @@ export interface QuickSwitchesState {
   osd: boolean;
   win_key: boolean;
   fn_lock: boolean;
+  copilot_key: boolean;
   keep_awake: boolean;
 }
 
@@ -48,6 +49,7 @@ export const HardwareQuickSwitches: React.FC<HardwareQuickSwitchesProps> = ({
     osd: true,
     win_key: status.win_key_locked,
     fn_lock: false,
+    copilot_key: false,
     keep_awake: false,
   });
 
@@ -71,6 +73,7 @@ export const HardwareQuickSwitches: React.FC<HardwareQuickSwitchesProps> = ({
     let unlistenMic: (() => void) | undefined;
     let unlistenWinLock: (() => void) | undefined;
     let unlistenFnLock: (() => void) | undefined;
+    let unlistenCopilotKey: (() => void) | undefined;
     let unlistenKeepAwake: (() => void) | undefined;
 
     listen<boolean>('touchpad-state-changed', (event) => {
@@ -101,6 +104,10 @@ export const HardwareQuickSwitches: React.FC<HardwareQuickSwitchesProps> = ({
       setSwitches((prev) => ({ ...prev, fn_lock: event.payload }));
     }).then((fn) => { unlistenFnLock = fn; });
 
+    listen<boolean>('copilot-key-state-changed', (event) => {
+      setSwitches((prev) => ({ ...prev, copilot_key: event.payload }));
+    }).then((fn) => { unlistenCopilotKey = fn; });
+
     listen<boolean>('keep-awake-state-changed', (event) => {
       setSwitches((prev) => ({ ...prev, keep_awake: event.payload }));
     }).then((fn) => { unlistenKeepAwake = fn; });
@@ -114,6 +121,7 @@ export const HardwareQuickSwitches: React.FC<HardwareQuickSwitchesProps> = ({
       if (unlistenMic) unlistenMic();
       if (unlistenWinLock) unlistenWinLock();
       if (unlistenFnLock) unlistenFnLock();
+      if (unlistenCopilotKey) unlistenCopilotKey();
       if (unlistenKeepAwake) unlistenKeepAwake();
     };
   }, []);
@@ -301,6 +309,33 @@ export const HardwareQuickSwitches: React.FC<HardwareQuickSwitchesProps> = ({
               <span style={{ fontSize: '12px', fontWeight: 900, letterSpacing: '0.04em' }}>FN</span>
             </div>
             <div className="oem-switch-title">{switches.fn_lock ? trText('Fn锁定') : 'F1-F12'}</div>
+          </div>
+        )}
+
+        {/* 8b. Copilot 键转菜单键 (仅对实测验证机型显示) */}
+        {status.support_flags?.has_copilot_key === true && (
+          <div
+            onClick={() => handleToggleSwitch('copilot_key')}
+            title={
+              switches.copilot_key
+                ? trText('overview.copilot_menu_tip')
+                : trText('overview.copilot_default_tip')
+            }
+            className={`oem-switch-card ${switches.copilot_key ? 'active' : ''} ${togglingSwitches.copilot_key ? 'opacity-60 cursor-wait' : ''}`}
+          >
+            <div className="oem-bracket-tl" />
+            <div className="oem-bracket-tr" />
+            <div className="oem-bracket-bl" />
+            <div className="oem-bracket-br" />
+
+            <div className="oem-icon-badge">
+              <span style={{ fontSize: switches.copilot_key ? '10px' : '12px', fontWeight: 900, letterSpacing: '0.03em' }}>
+                {switches.copilot_key ? 'MENU' : 'AI'}
+              </span>
+            </div>
+            <div className="oem-switch-title">
+              {switches.copilot_key ? trText('overview.copilot_menu') : trText('overview.copilot_key')}
+            </div>
           </div>
         )}
 

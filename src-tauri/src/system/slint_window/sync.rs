@@ -546,6 +546,7 @@ pub fn sync_slint_switches_state() {
         "touchpad_locked": !switches.touchpad,
         "osd_enabled": switches.osd,
         "fn_locked": switches.fn_lock,
+        "copilot_to_menu": switches.copilot_key,
         "wifi_enabled": switches.wifi,
         "bt_enabled": switches.bluetooth,
         "fan_boost": cfg.fan_boost,
@@ -565,6 +566,7 @@ pub fn sync_slint_switches_state() {
         "has_water_cooler": flags.has_water_cooler,
         "has_win_lock": flags.has_win_lock,
         "has_fn_lock": flags.has_fn_lock,
+        "has_copilot_key": flags.has_copilot_key,
         "has_lightbar": flags.has_lightbar,
     }));
 }

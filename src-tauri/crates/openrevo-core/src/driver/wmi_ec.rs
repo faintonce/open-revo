@@ -495,12 +495,90 @@ pub fn send_winkey_lock_trigger() -> bool {
     trigger_ec_action(TRIGGER_WINLOCK)
 }
 
+/// Verified DMI BaseBoardProduct allowlist for EC-level Copilot-to-Menu key switching.
+/// Strictly limited to hardware models whose EC register semantics have been verified on real devices.
+pub fn is_verified_copilot_key_board(board: &str) -> bool {
+    let normalized = board.trim().to_ascii_uppercase();
+    // Verified on MECHREVO CANGLONG Series-X6xR55xY (BIOS N.1.15MRO19, official GCUService SetCopilotKey)
+    normalized.contains("X6XR55XY")
+}
+
+/// Pure read-modify-write helper for the Copilot-to-Menu EC register bit, preserving all sibling bits.
+pub fn compute_copilot_key_reg_value(current: u8, to_menu: bool) -> u8 {
+    if to_menu {
+        current | COPILOT_KEY_BITMASK
+    } else {
+        current & !COPILOT_KEY_BITMASK
+    }
+}
+
+/// Returns true only when the current machine is a verified Tongfang/MECHREVO model
+/// with a reachable Copilot-to-Menu EC control register.
+pub fn is_copilot_key_ec_supported() -> bool {
+    if ADDR_COPILOT_KEY == 0 {
+        return false;
+    }
+    if crate::hal::platform_probe::is_ultrabook() {
+        return false;
+    }
+    if !(is_acpi_driver_available() || crate::hal::platform_probe::is_tongfang_family()) {
+        return false;
+    }
+    let Some(board) = crate::system::model_engine::get_baseboard_product() else {
+        return false;
+    };
+    if !is_verified_copilot_key_board(&board) {
+        return false;
+    }
+    wmi_read_ec(ADDR_COPILOT_KEY).is_some()
+}
+
+/// Read current Copilot key mode from EC (`true` = Context Menu key, `false` = default Copilot key).
+pub fn is_copilot_key_menu_mode_hw() -> Option<bool> {
+    if !is_copilot_key_ec_supported() {
+        return None;
+    }
+    wmi_read_ec(ADDR_COPILOT_KEY).map(|val| (val & COPILOT_KEY_BITMASK) != 0)
+}
+
+/// Switch Copilot key hardware mode via EC read-modify-write with readback verification.
+/// Refuses to write on unverified models to avoid touching unknown EC bits.
+pub fn set_copilot_key_menu_mode_hw(to_menu: bool) -> Result<bool, String> {
+    if !is_copilot_key_ec_supported() {
+        return Err("Copilot key EC toggle is not supported or not verified on this model".to_string());
+    }
+    let before = wmi_read_ec(ADDR_COPILOT_KEY)
+        .ok_or_else(|| "Failed to read Copilot key EC register".to_string())?;
+    let target = compute_copilot_key_reg_value(before, to_menu);
+    if before != target && !wmi_write_ec(ADDR_COPILOT_KEY, target) {
+        return Err("Failed to write Copilot key EC register".to_string());
+    }
+    let after = wmi_read_ec(ADDR_COPILOT_KEY)
+        .ok_or_else(|| "Failed to read back Copilot key EC register".to_string())?;
+    let actual = (after & COPILOT_KEY_BITMASK) != 0;
+    if actual != to_menu {
+        return Err(format!(
+            "Copilot key EC readback mismatch: expected to_menu={}, got {} (reg=0x{:02X})",
+            to_menu, actual, after
+        ));
+    }
+    crate::log_info!(
+        "EC_SWITCH",
+        "Copilot key mode set to {}: before=0x{:02X}, after=0x{:02X}",
+        if to_menu { "Menu" } else { "Copilot" },
+        before,
+        after
+    );
+    Ok(actual)
+}
+
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct HardwareSupportFlags {
     pub has_fan_boost: bool,
     pub has_lightbar: bool,
     pub has_win_lock: bool,
     pub has_fn_lock: bool,
+    pub has_copilot_key: bool,
     pub has_battery_limit: bool,
     pub is_rgb_keyboard: bool,
     pub has_water_cooler: bool,
@@ -513,6 +591,7 @@ impl Default for HardwareSupportFlags {
             has_lightbar: true,
             has_win_lock: true,
             has_fn_lock: true,
+            has_copilot_key: false,
             has_battery_limit: true,
             is_rgb_keyboard: true,
             has_water_cooler: false,
@@ -545,6 +624,7 @@ pub fn get_hardware_support_flags() -> HardwareSupportFlags {
                 has_lightbar: false,
                 has_win_lock: true,
                 has_fn_lock: manifest.capabilities.fn_lock,
+                has_copilot_key: false,
                 has_battery_limit: manifest.capabilities.battery_charge_limit,
                 is_rgb_keyboard: is_rgb,
                 has_water_cooler: manifest.capabilities.water_cooling,
@@ -557,6 +637,7 @@ pub fn get_hardware_support_flags() -> HardwareSupportFlags {
                 has_lightbar: false,
                 has_win_lock: true,
                 has_fn_lock: false,
+                has_copilot_key: false,
                 has_battery_limit: true,
                 is_rgb_keyboard: false,
                 has_water_cooler: false,
@@ -570,6 +651,7 @@ pub fn get_hardware_support_flags() -> HardwareSupportFlags {
         } else {
             (raw_cooler_status & 0x10) != 0
         } || crate::driver::ble_cooler::find_paired_water_cooler_mac().is_some();
+        let has_copilot_key = is_copilot_key_ec_supported();
 
         if let Some(bytes) = wmi_batch_read_ec(&[ADDR_SUPPORT_BYTE1, ADDR_SUPPORT_BYTE2]) {
             if bytes.len() == 2 {
@@ -581,6 +663,7 @@ pub fn get_hardware_support_flags() -> HardwareSupportFlags {
                         has_lightbar: (byte1 & 0x40) != 0,
                         has_win_lock: (byte1 & 0x20) != 0,
                         has_fn_lock: true,
+                        has_copilot_key,
                         has_battery_limit: (byte2 & 0x40) != 0,
                         is_rgb_keyboard: (byte2 & 0x04) != 0 || crate::driver::ite_lighting::IteLightingManager::probe_keyboard_device_exists(),
                         has_water_cooler,
@@ -590,6 +673,7 @@ pub fn get_hardware_support_flags() -> HardwareSupportFlags {
         }
         let mut def = HardwareSupportFlags::default();
         def.has_water_cooler = has_water_cooler;
+        def.has_copilot_key = has_copilot_key;
         def
     })
 }
@@ -1219,6 +1303,26 @@ mod tests {
         // Literal Celsius 92 -> 92C
         let target = if 92u8 <= 30 { 100u8.saturating_sub(92) } else { 92 };
         assert_eq!(target, 92);
+    }
+
+    #[test]
+    fn test_verified_copilot_key_board_gating() {
+        assert!(is_verified_copilot_key_board("CANGLONG Series-X6xR55xY"));
+        assert!(is_verified_copilot_key_board("  canglong series-x6xr55xy  "));
+        assert!(!is_verified_copilot_key_board("GM6IX9B"));
+        assert!(!is_verified_copilot_key_board("WUJIE14X"));
+        assert!(!is_verified_copilot_key_board("Unknown"));
+        assert!(!is_verified_copilot_key_board(""));
+    }
+
+    #[test]
+    fn test_compute_copilot_key_reg_value_preserves_other_bits() {
+        assert_eq!(compute_copilot_key_reg_value(0x01, true), 0x05);
+        assert_eq!(compute_copilot_key_reg_value(0x05, false), 0x01);
+        assert_eq!(compute_copilot_key_reg_value(0xA1, true), 0xA5);
+        assert_eq!(compute_copilot_key_reg_value(0xA5, false), 0xA1);
+        assert_eq!(compute_copilot_key_reg_value(0x05, true), 0x05);
+        assert_eq!(compute_copilot_key_reg_value(0x01, false), 0x01);
     }
 }
 

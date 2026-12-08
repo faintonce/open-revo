@@ -160,6 +160,19 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
             super::super::sync::sync_slint_switches_state();
             true
         }
+        "toggle_copilot_key" => {
+            if crate::driver::wmi_ec::get_hardware_support_flags().has_copilot_key {
+                let state = crate::system::device_switches::get_switches_state();
+                let next = !state.copilot_key;
+                if let Some(app) = app {
+                    let _ = crate::commands::switches_cmd::set_device_switch(app.clone(), "copilot_key".into(), next);
+                } else {
+                    let _ = crate::system::device_switches::set_switch("copilot_key", next);
+                }
+            }
+            super::super::sync::sync_slint_switches_state();
+            true
+        }
         "toggle_wifi" => {
             let state = crate::system::device_switches::get_switches_state();
             let next = !state.wifi;
