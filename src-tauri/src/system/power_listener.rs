@@ -103,6 +103,7 @@ fn handle_system_resume_pipeline(event_name: &str) {
         return;
     }
     crate::system::telemetry::set_screen_suspended(false);
+    crate::system::switches::set_screen_off(false);
     if crate::hal::platform_probe::is_ultrabook() {
         println!("[Power Guard] Ultrabook {}! Restoring power mode only.", event_name);
         handle_wake_auto_office();
@@ -202,12 +203,11 @@ unsafe extern "system" fn power_wnd_proc(
         WM_POWERBROADCAST => {
             let pbt = wparam.0 as u32;
             if pbt == PBT_APMSUSPEND {
-                // If Keep-Awake is active or screen was turned off for overnight tasks,
-                // NEVER degrade power mode to Office (1) and NEVER shut down water cooling!
-                let is_running_tasks = crate::system::switches::is_keep_awake() || crate::system::switches::is_screen_off();
-                if is_running_tasks {
-                    println!("[Power Guard] Standby event received but Keep-Awake or Screen-Off is ACTIVE. Preserving active power mode and water cooling for background tasks.");
-                } else if crate::hal::platform_probe::is_ultrabook() {
+                // System is genuinely entering Sleep / Hibernate / S0ix Standby:
+                // Always shut down water cooling and suspend lighting (consistent with Hibernate / Shutdown).
+                // Pure screen-off only changes GUID_CONSOLE_DISPLAY_STATE without firing PBT_APMSUSPEND,
+                // so water cooling naturally stays running while only the display is turned off.
+                if crate::hal::platform_probe::is_ultrabook() {
                     println!("[Power Guard] Ultrabook entering Standby: skipping water cooler & lighting suspension.");
                     crate::system::telemetry::set_screen_suspended(true);
                     handle_sleep_auto_office();
