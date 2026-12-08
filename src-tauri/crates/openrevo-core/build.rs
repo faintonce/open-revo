@@ -326,6 +326,7 @@ pub mod mask {
     pub const AC_RECOVERY_BITMASK: u8 = 0x08;
     pub const CAMERA_CUTOFF_BITMASK: u8 = 0x08;
     pub const COPILOT_KEY_BITMASK: u8 = 0x04;
+    pub const COPILOT_KEY_SUPPORT_BITMASK: u8 = 0x01;
     pub const MASK_QKEY_WHITE_AC_RECOVERY: u8 = 0x80;
     pub const MASK_QKEY_WHITE_CAMERA_CUTOFF: u8 = 0x40;
     pub const MASK_LIQUID_COOLING_SUPPORT: u8 = 0x80;

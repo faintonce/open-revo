@@ -209,7 +209,7 @@ pub fn get_switches_state() -> QuickSwitchesState {
             }
         }
 
-        // 3b. Copilot Key -> Menu Key restore (only when explicitly configured on verified hardware)
+        // 3b. Copilot Key -> Menu Key restore (only when explicitly configured on supported hardware)
         if let Some(target_menu) = cfg.copilot_key_to_menu {
             if crate::driver::wmi_ec::get_hardware_support_flags().has_copilot_key {
                 match crate::driver::wmi_ec::set_copilot_key_menu_mode_hw(target_menu) {
@@ -266,7 +266,7 @@ pub fn get_switches_state() -> QuickSwitchesState {
         cfg.fn_lock_enabled
     };
 
-    // 1b. Read real-time Copilot-to-Menu mode from EC on verified models
+    // 1b. Read real-time Copilot-to-Menu mode from EC on supported hardware
     let copilot_key_active = crate::driver::wmi_ec::is_copilot_key_menu_mode_hw()
         .unwrap_or_else(|| cfg.copilot_key_to_menu.unwrap_or(false));
 

@@ -32,6 +32,7 @@ mod tests {
             assert_eq!(mask::STATUS_WINLOCK, 1);
             assert_eq!(mask::STATUS_FANBOOST, 4);
             assert_eq!(mask::COPILOT_KEY_BITMASK, 4);
+            assert_eq!(mask::COPILOT_KEY_SUPPORT_BITMASK, 1);
             assert_eq!(ite::ITE_VID, 0x048D);
             assert_eq!(cooler::CMD_FILL_WATER, 25);
             assert_eq!(cooler::CMD_SET_FAN, 27);

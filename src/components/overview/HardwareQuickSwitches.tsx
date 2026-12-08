@@ -312,7 +312,7 @@ export const HardwareQuickSwitches: React.FC<HardwareQuickSwitchesProps> = ({
           </div>
         )}
 
-        {/* 8b. Copilot 键 (默认开启=高亮，关闭=转为菜单键；仅对实测验证机型显示) */}
+        {/* 8b. Copilot 键 (默认开启=高亮，关闭=转为菜单键；仅对支持该硬件特性的机型显示) */}
         {status.support_flags?.has_copilot_key === true && (
           <div
             onClick={() => handleToggleSwitch('copilot_key')}

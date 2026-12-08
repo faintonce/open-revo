@@ -298,7 +298,7 @@ export component DashboardSwitchesGrid inherits Rectangle {
                 }
             }
 
-            // 8b. Copilot 键 (默认开启=高亮，关闭=转为菜单键；仅对实测验证机型显示)
+            // 8b. Copilot 键 (默认开启=高亮，关闭=转为菜单键；仅对支持该硬件特性的机型显示)
             if has_copilot_key : btn_copilot := Rectangle {
                 border-radius: 6px;
                 background: !copilot_to_menu ? #38bdf818 : AppTheme.surface_card;

@@ -1184,7 +1184,7 @@ pub fn detect_model_profile() -> ModelMatchResult {
 
 
 /// Helper: Get BaseBoard Product from Windows Registry
-pub fn get_baseboard_product() -> Option<String> {
+fn get_baseboard_product() -> Option<String> {
     #[cfg(windows)]
     unsafe {
         use windows::core::w;
@@ -1230,7 +1230,7 @@ pub fn get_baseboard_product() -> Option<String> {
 }
 
 /// Helper: Read OEM ItemSupport BIOS_PROJECT_ID from Windows Registry
-fn read_registry_bios_project_id() -> Option<String> {
+pub fn read_registry_bios_project_id() -> Option<String> {
     #[cfg(windows)]
     unsafe {
         use windows::core::w;
