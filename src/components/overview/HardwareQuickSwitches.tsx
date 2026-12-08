@@ -312,16 +312,16 @@ export const HardwareQuickSwitches: React.FC<HardwareQuickSwitchesProps> = ({
           </div>
         )}
 
-        {/* 8b. Copilot 键转菜单键 (仅对实测验证机型显示) */}
+        {/* 8b. Copilot 键 (默认开启=高亮，关闭=转为菜单键；仅对实测验证机型显示) */}
         {status.support_flags?.has_copilot_key === true && (
           <div
             onClick={() => handleToggleSwitch('copilot_key')}
             title={
-              switches.copilot_key
-                ? trText('overview.copilot_menu_tip')
-                : trText('overview.copilot_default_tip')
+              !switches.copilot_key
+                ? trText('overview.copilot_default_tip')
+                : trText('overview.copilot_menu_tip')
             }
-            className={`oem-switch-card ${switches.copilot_key ? 'active' : ''} ${togglingSwitches.copilot_key ? 'opacity-60 cursor-wait' : ''}`}
+            className={`oem-switch-card ${!switches.copilot_key ? 'active' : ''} ${togglingSwitches.copilot_key ? 'opacity-60 cursor-wait' : ''}`}
           >
             <div className="oem-bracket-tl" />
             <div className="oem-bracket-tr" />
@@ -329,12 +329,13 @@ export const HardwareQuickSwitches: React.FC<HardwareQuickSwitchesProps> = ({
             <div className="oem-bracket-br" />
 
             <div className="oem-icon-badge">
-              <span style={{ fontSize: switches.copilot_key ? '10px' : '12px', fontWeight: 900, letterSpacing: '0.03em' }}>
-                {switches.copilot_key ? 'MENU' : 'AI'}
-              </span>
+              <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M7.2 5.2C5.2 5.2 3.8 6.6 3.3 8.5L2.2 13.2C1.7 15.2 3.2 17.2 5.3 17.2H8.6C10.1 17.2 11.4 16.1 11.8 14.6L13.1 9.4C13.6 7.1 11.9 5.2 9.5 5.2H7.2Z" />
+                <path d="M16.8 18.8C18.8 18.8 20.2 17.4 20.7 15.5L21.8 10.8C22.3 8.8 20.8 6.8 18.7 6.8H15.4C13.9 6.8 12.6 7.9 12.2 9.4L10.9 14.6C10.4 16.9 12.1 18.8 14.5 18.8H16.8Z" />
+              </svg>
             </div>
             <div className="oem-switch-title">
-              {switches.copilot_key ? trText('overview.copilot_menu') : trText('overview.copilot_key')}
+              {!switches.copilot_key ? trText('overview.copilot_key') : trText('overview.copilot_menu')}
             </div>
           </div>
         )}

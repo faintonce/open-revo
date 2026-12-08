@@ -298,31 +298,30 @@ export component DashboardSwitchesGrid inherits Rectangle {
                 }
             }
 
-            // 8b. Copilot -> Menu 键切换 (仅对实测验证机型显示)
+            // 8b. Copilot 键 (默认开启=高亮，关闭=转为菜单键；仅对实测验证机型显示)
             if has_copilot_key : btn_copilot := Rectangle {
                 border-radius: 6px;
-                background: copilot_to_menu ? #38bdf818 : AppTheme.surface_card;
+                background: !copilot_to_menu ? #38bdf818 : AppTheme.surface_card;
                 border-width: 1px;
-                border-color: copilot_to_menu ? #38bdf880 : AppTheme.border_subtle;
+                border-color: !copilot_to_menu ? #38bdf880 : AppTheme.border_subtle;
                 t_copilot := TouchArea { mouse-cursor: pointer; clicked => { toggle_copilot_key(); } }
                 VerticalLayout {
                     alignment: center;
                     spacing: 8px;
                     HorizontalLayout {
                         alignment: center;
-                        Text {
-                            text: copilot_to_menu ? "MENU" : "AI";
-                            font-size: copilot_to_menu ? 12px : 15px;
-                            font-weight: 800;
-                            color: copilot_to_menu ? #38bdf8 : AppTheme.text_secondary;
-                            y: (parent.height - self.height) / 2;
+                        Image {
+                            source: @image-url("../../assets/icons/copilot.svg");
+                            width: 22px;
+                            height: 22px;
+                            colorize: !copilot_to_menu ? #38bdf8 : AppTheme.text_secondary;
                         }
                     }
                     Text {
-                        text: copilot_to_menu ? AppI18n.tr(AppI18n.rev, "overview.copilot_menu") : AppI18n.tr(AppI18n.rev, "overview.copilot_key");
+                        text: !copilot_to_menu ? AppI18n.tr(AppI18n.rev, "overview.copilot_key") : AppI18n.tr(AppI18n.rev, "overview.copilot_menu");
                         font-size: 10.5px;
-                        font-weight: copilot_to_menu ? 700 : 500;
-                        color: copilot_to_menu ? #38bdf8 : AppTheme.text_primary;
+                        font-weight: !copilot_to_menu ? 700 : 500;
+                        color: !copilot_to_menu ? #38bdf8 : AppTheme.text_primary;
                         horizontal-alignment: center;
                     }
                 }
