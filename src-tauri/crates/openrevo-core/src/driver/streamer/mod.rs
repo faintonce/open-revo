@@ -486,16 +486,23 @@ impl IteStreamerController {
                             send_err
                         );
                     }
-                    if err_streak == 30 {
+                    if err_streak > 0 && err_streak % 30 == 0 {
+                        Self::invalidate_probe_cache();
                         if let Some(new_dev) = StreamerDevice::open() {
-                            // Seamless in-place reconnect: send stream setup & custom mode directly WITHOUT the 65-byte all-zero clear_frame that causes black flash!
-                            let step1: [u8; 9] = [0x00, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00];
-                            let _ = new_dev.write_feature(&step1);
-                            let step2: [u8; 9] = [0x00, 0x08, 0x02, 0x33, 0x00, 0x32, 0x00, 0x00, 0x00];
-                            if new_dev.write_feature(&step2) {
+                            // First attempt: seamless in-place reconnect without clear_frame black flash.
+                            // Later attempts (>= 60): full 3-step enter_custom_mode handshake in case MCU reset.
+                            let reconnected = if err_streak == 30 {
+                                let step1: [u8; 9] = [0x00, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00];
+                                let _ = new_dev.write_feature(&step1);
+                                let step2: [u8; 9] = [0x00, 0x08, 0x02, 0x33, 0x00, 0x32, 0x00, 0x00, 0x00];
+                                new_dev.write_feature(&step2)
+                            } else {
+                                new_dev.enter_custom_mode()
+                            };
+                            if reconnected {
                                 dev = new_dev;
                                 err_streak = 0;
-                                crate::log_info!("STREAMER", "In-place USB device reconnected successfully without black frame flash");
+                                crate::log_info!("STREAMER", "USB device reconnected successfully (at streak={})", err_streak);
                             }
                         }
                     }
@@ -615,11 +622,15 @@ impl IteStreamerController {
     }
 
     pub fn resume_after_wake(&self) {
+        self.resume_with_options(true);
+    }
+
+    pub fn resume_with_options(&self, force_reconnect: bool) -> bool {
         Self::invalidate_probe_cache();
 
         static RESUMING: AtomicBool = AtomicBool::new(false);
         if RESUMING.swap(true, Ordering::SeqCst) {
-            return;
+            return false;
         }
         struct ResumeGuard;
         impl Drop for ResumeGuard {
@@ -629,11 +640,18 @@ impl IteStreamerController {
         }
         let _guard = ResumeGuard;
 
-        crate::log_info!("STREAMER", "resume_after_wake called: gracefully restoring keyboard lighting");
-        if self.is_running() {
-            crate::log_info!("STREAMER", "resume_after_wake: Streamer already running and active. Keeping smooth session.");
-            return;
+        crate::log_info!(
+            "STREAMER",
+            "resume_with_options called (force_reconnect={}): restoring keyboard lighting",
+            force_reconnect
+        );
+        if !force_reconnect && self.is_running() {
+            crate::log_info!("STREAMER", "resume_with_options: Streamer already running and active. Keeping smooth session.");
+            return true;
         }
+        // On system sleep/wake (force_reconnect=true), ALWAYS stop and re-handshake 0x33:
+        // After S0ix/S3 wake, the HID handle may still accept writes while the ITE 8291 MCU
+        // has reset out of 0x33 custom streaming mode, leaving the keyboard dark.
         self.stop();
         self.set_unsupported(false);
 
@@ -646,15 +664,18 @@ impl IteStreamerController {
             } else {
                 val | 0x02
             };
-            if target != val {
+            if target != val || (force_reconnect && kb_is_on) {
                 let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_BACKLIGHT_WHITE, target);
+                if let Some(cur_trigger) = crate::driver::wmi_ec::wmi_read_ec(crate::driver::wmi_ec::ADDR_TRIGGER_BYTE) {
+                    let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_TRIGGER_BYTE, cur_trigger | 0x20);
+                }
             }
         }
 
         if !kb_is_on {
             self.turn_off();
             crate::log_info!("STREAMER", "resume_after_wake: keyboard is disabled in user config, keeping streamer stopped & dark");
-            return;
+            return true;
         }
 
         if cfg.lighting.kb_engine == "hardware" {
@@ -663,7 +684,7 @@ impl IteStreamerController {
             } else {
                 3
             };
-            let _ = self.apply_hardware(
+            return self.apply_hardware(
                 cfg.lighting.kb_enabled,
                 hw_effect,
                 cfg.lighting.kb_brightness,
@@ -671,10 +692,13 @@ impl IteStreamerController {
                 cfg.lighting.kb_direction,
                 &cfg.lighting.kb_color,
             );
-            return;
         }
 
-        // Streamer Engine startup & recovery pipeline:
+        if cfg.lighting.kb_engine == "custom" {
+            Self::restore_custom_script(&cfg.lighting.custom_script_id);
+        }
+
+        // Streamer / Custom Engine startup & recovery pipeline:
         let brightness_pct = match cfg.lighting.kb_brightness {
             0 => 0,
             1 => 20,
@@ -700,17 +724,18 @@ impl IteStreamerController {
         Self::invalidate_probe_cache();
         if self.start() {
             crate::log_info!("KEYBOARD", "resume_after_wake: BetterRGB Streamer connected immediately on fast path");
-            return;
+            return true;
         }
 
         // Fast-path missed due to Windows USB bus settling / PnP re-enumeration.
         // DO NOT blink or cut hardware MCU power! Launch background silent recovery worker.
         crate::log_info!("KEYBOARD", "resume_after_wake: Fast-path USB connection pending, spawning silent smooth recovery worker");
         std::thread::spawn(move || {
-            for attempt in 1..=4 {
-                sleep(Duration::from_millis(600));
+            for attempt in 1..=8 {
+                sleep(Duration::from_millis(800));
                 let cur_cfg = crate::system::config::load_config();
-                if cur_cfg.lighting.kb_engine != "streamer" || !cur_cfg.lighting.kb_enabled {
+                let is_stream_engine = cur_cfg.lighting.kb_engine == "streamer" || cur_cfg.lighting.kb_engine == "custom";
+                if !is_stream_engine || !cur_cfg.lighting.kb_enabled || cur_cfg.lighting.kb_brightness == 0 {
                     return;
                 }
                 let streamer = crate::driver::ite_streamer::get_global_streamer();
@@ -723,7 +748,7 @@ impl IteStreamerController {
                     return;
                 }
             }
-            crate::log_info!("KEYBOARD", "resume_after_wake: Streamer hardware not detected after settling period. Safely defaulting to Hardware MCU state.");
+            crate::log_info!("KEYBOARD", "resume_after_wake: Streamer hardware not ready after settling period. Attempting Hardware MCU fallback.");
             let cur_cfg = crate::system::config::load_config();
             let hw_effect = if cur_cfg.lighting.kb_effect > 0 && cur_cfg.lighting.kb_effect < 100 {
                 cur_cfg.lighting.kb_effect
@@ -731,8 +756,7 @@ impl IteStreamerController {
                 3
             };
             let streamer = crate::driver::ite_streamer::get_global_streamer();
-            streamer.set_unsupported(true);
-            streamer.apply_hardware(
+            let hw_ok = streamer.apply_hardware(
                 cur_cfg.lighting.kb_enabled,
                 hw_effect,
                 cur_cfg.lighting.kb_brightness,
@@ -740,6 +764,12 @@ impl IteStreamerController {
                 cur_cfg.lighting.kb_direction,
                 &cur_cfg.lighting.kb_color,
             );
+            // Only mark streamer as unsupported if the hardware device actually responded to MCU fallback.
+            // If apply_hardware also failed, the USB bus is still not enumerated — keep watchdog eligible.
+            if hw_ok {
+                streamer.set_unsupported(true);
+            }
         });
+        false
     }
 }

@@ -20,6 +20,13 @@ pub fn start_idle_watcher(mgr_ref: &Arc<IteLightingManager>) {
             loop {
                 std::thread::sleep(Duration::from_millis(500));
 
+                // Do not let the idle watcher race ahead of the OS sleep/wake pipeline:
+                // While the system is suspended (or actively running resume_after_wake),
+                // power_listener owns lighting restoration with proper USB settling delays.
+                if mgr.is_system_suspended.load(std::sync::atomic::Ordering::SeqCst) {
+                    continue;
+                }
+
                 let sleep_minutes = {
                     let st = mgr.state.lock();
                     st.sleep_minutes
@@ -67,7 +74,7 @@ fn check_streamer_watchdog(mgr: &IteLightingManager, watchdog_retries: &mut u32)
         return;
     }
     let cfg = crate::system::config::load_config();
-    if cfg.lighting.kb_engine != "streamer" {
+    if cfg.lighting.kb_engine != "streamer" && cfg.lighting.kb_engine != "custom" {
         return;
     }
     let streamer = crate::driver::ite_streamer::get_global_streamer();

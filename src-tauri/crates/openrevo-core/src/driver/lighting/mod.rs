@@ -35,6 +35,8 @@ pub struct IteLightingManager {
     pub strip_strategy: Ite8291StripLightbarStrategy,
     pub state: Mutex<LightingPresetState>,
     pub is_sleeping: std::sync::atomic::AtomicBool,
+    pub is_system_suspended: std::sync::atomic::AtomicBool,
+    resume_generation: std::sync::atomic::AtomicU64,
 }
 
 unsafe impl Send for IteLightingManager {}
@@ -101,6 +103,8 @@ impl IteLightingManager {
             strip_strategy,
             state: Mutex::new(saved_state),
             is_sleeping: std::sync::atomic::AtomicBool::new(false),
+            is_system_suspended: std::sync::atomic::AtomicBool::new(false),
+            resume_generation: std::sync::atomic::AtomicU64::new(0),
         };
         if !crate::hal::platform_probe::is_ultrabook() {
             mgr.refresh_devices();
@@ -260,24 +264,88 @@ impl IteLightingManager {
         *self.kb_dev.lock() = None;
     }
 
-    /// Resume from system sleep/hibernate with full device re-enumeration and engine-aware restoration
+    /// Resume from system sleep/hibernate with single-flight generation guard,
+    /// full device re-enumeration, and multi-attempt USB settling retry.
     pub fn resume_after_wake(&self) {
         if crate::hal::platform_probe::is_ultrabook() {
             return;
         }
-        println!("[ITE Lighting] System resumed from Sleep / Hibernate! Reconnecting USB HID devices...");
+        let my_gen = self.resume_generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        // Hold is_system_suspended=true throughout the wake pipeline so ite_idle_watcher
+        // cannot race ahead and call restore_all() while USB is still settling.
+        self.is_system_suspended.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.is_sleeping.store(false, std::sync::atomic::Ordering::SeqCst);
         crate::driver::ite_streamer::get_global_streamer().set_unsupported(false);
         self.invalidate_devices();
-        self.is_sleeping.store(false, std::sync::atomic::Ordering::SeqCst);
+
+        println!(
+            "[ITE Lighting] System resumed from Sleep / Hibernate (gen={})! Waiting for USB HID bus...",
+            my_gen
+        );
         // Wait 1.0s to allow Windows USB stack & power bus to stabilize
         std::thread::sleep(Duration::from_millis(1000));
+
+        // If a newer resume event arrived while we were sleeping, yield to the newer generation
+        if self.resume_generation.load(std::sync::atomic::Ordering::SeqCst) != my_gen {
+            crate::log_info!(
+                "LIGHTING",
+                "resume_after_wake(gen={}): superseded by newer resume event, yielding",
+                my_gen
+            );
+            return;
+        }
 
         self.refresh_devices();
         let is_ceremony = self.state.lock().ceremony_enabled;
         if is_ceremony {
             self.trigger_welcome();
-        } else {
-            self.restore_all();
+            if self.resume_generation.load(std::sync::atomic::Ordering::SeqCst) == my_gen {
+                self.is_system_suspended.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+            return;
+        }
+
+        // Retry keyboard & zone restoration across the USB slow re-enumeration window (up to ~5s total)
+        for attempt in 1..=5 {
+            if self.resume_generation.load(std::sync::atomic::Ordering::SeqCst) != my_gen {
+                crate::log_info!(
+                    "LIGHTING",
+                    "resume_after_wake(gen={}): superseded during attempt {}, yielding",
+                    my_gen,
+                    attempt
+                );
+                return;
+            }
+
+            if attempt > 1 {
+                self.invalidate_devices();
+                self.refresh_devices();
+            }
+
+            let kb_restored = self.restore_all_with_options(true);
+            if kb_restored {
+                crate::log_info!(
+                    "LIGHTING",
+                    "resume_after_wake(gen={}): keyboard lighting restored on attempt {}",
+                    my_gen,
+                    attempt
+                );
+                break;
+            }
+
+            if attempt < 5 {
+                crate::log_warn!(
+                    "LIGHTING",
+                    "resume_after_wake(gen={}): keyboard device not ready on attempt {}/5, retrying in 1000ms...",
+                    my_gen,
+                    attempt
+                );
+                std::thread::sleep(Duration::from_millis(1000));
+            }
+        }
+
+        if self.resume_generation.load(std::sync::atomic::Ordering::SeqCst) == my_gen {
+            self.is_system_suspended.store(false, std::sync::atomic::Ordering::SeqCst);
         }
     }
 
@@ -1201,16 +1269,24 @@ impl IteLightingManager {
 
     /// Restore all lighting zones to their saved preset states
     pub fn restore_all(&self) {
+        let _ = self.restore_all_with_options(false);
+    }
+
+    /// Restore all lighting zones; when `force_reconnect` is true (system wake),
+    /// forces EC rail re-latch and streamer 0x33 re-handshake.
+    /// Returns `true` if keyboard lighting was successfully applied (or is configured off / absent).
+    pub fn restore_all_with_options(&self, force_reconnect: bool) -> bool {
         let st = self.state.lock().clone();
+        let should_power_rail = (st.kb_enabled && st.kb_brightness > 0) || (st.logo_enabled && st.logo_brightness > 0);
         // Hardware Rail Power Gate: Enable hardware rail if keyboard OR logo is active & bright;
         // otherwise assert hardware rail cutoff (Bit 1 = 1) to prevent auto-light upon boot.
         if let Some(cur_bl) = crate::driver::wmi_ec::wmi_read_ec(ADDR_BACKLIGHT_WHITE) {
-            let target = if (st.kb_enabled && st.kb_brightness > 0) || (st.logo_enabled && st.logo_brightness > 0) {
+            let target = if should_power_rail {
                 cur_bl & !0x02
             } else {
                 cur_bl | 0x02
             };
-            if target != cur_bl {
+            if target != cur_bl || (force_reconnect && should_power_rail) {
                 let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_BACKLIGHT_WHITE, target);
                 if let Some(cur_trigger) = crate::driver::wmi_ec::wmi_read_ec(crate::driver::wmi_ec::ADDR_TRIGGER_BYTE) {
                     let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_TRIGGER_BYTE, cur_trigger | 0x20);
@@ -1218,7 +1294,9 @@ impl IteLightingManager {
             }
         }
         self.refresh_devices();
-        if self.has_keyboard_device() {
+        let contract = self.active_contract();
+        let kb_wants_on = st.kb_enabled && st.kb_brightness > 0;
+        let kb_restored = if self.has_keyboard_device() {
             if self.has_perkey_keyboard_device() {
                 if st.kb_engine == "hardware" {
                     let hw_effect = if st.kb_effect > 0 && st.kb_effect < 100 {
@@ -1233,9 +1311,9 @@ impl IteLightingManager {
                         st.kb_speed,
                         st.kb_direction,
                         &st.kb_color,
-                    );
+                    )
                 } else {
-                    crate::driver::ite_streamer::get_global_streamer().resume_after_wake();
+                    crate::driver::ite_streamer::get_global_streamer().resume_with_options(force_reconnect)
                 }
             } else if self.has_four_zone_keyboard_device() {
                 self.apply_four_zone_keyboard(
@@ -1246,11 +1324,17 @@ impl IteLightingManager {
                     st.kb_direction,
                     &st.kb_color,
                     Some(&st.kb_zones),
-                );
+                )
+            } else {
+                !kb_wants_on
             }
+        } else if contract.backend == "USB_HID" && kb_wants_on {
+            // Contract declares a USB HID keyboard (PerKey or 4Zone), but it has not
+            // finished enumerating yet. Signal caller to retry instead of falling back to EC.
+            false
         } else {
             // Restore EC direct keyboard backlight state (SingleZone or MonochromeWhite)
-            self.apply_keyboard(
+            let ok = self.apply_keyboard(
                 st.kb_enabled,
                 st.kb_effect,
                 st.kb_brightness,
@@ -1258,7 +1342,8 @@ impl IteLightingManager {
                 st.kb_direction,
                 &st.kb_color,
             );
-        }
+            ok || !kb_wants_on || contract.backend == "None"
+        };
 
         if self.has_base_lightbar_device() {
             if st.lb_enabled {
@@ -1320,6 +1405,7 @@ impl IteLightingManager {
                 );
             }
         }
+        kb_restored
     }
 
     /// Set Lighting Sleep Timeout
