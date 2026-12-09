@@ -23,6 +23,8 @@ pub const SERVER_AISTONE: &str = "http://iccprofile.aistoneglobal.com:8001/api/i
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CloudIccMonitorInfo {
+    #[serde(skip)]
+    device_name: String,
     pub pnp: String,
     pub panel_serial: String,
     pub friendly_name: String,
@@ -297,6 +299,7 @@ pub fn get_monitors_for_cloud_icc() -> Vec<CloudIccMonitorInfo> {
                                 let panel_serial = get_edid_serial_number(&pnp).unwrap_or_default();
 
                                 list.push(CloudIccMonitorInfo {
+                                    device_name: name.clone(),
                                     pnp,
                                     panel_serial,
                                     friendly_name: if !m_str.is_empty() {
@@ -323,9 +326,28 @@ pub fn get_monitors_for_cloud_icc() -> Vec<CloudIccMonitorInfo> {
 
 /// Retrieve machine identity for cloud ICC lookup using 100% native Win32 APIs (0ms, 0 PowerShell)
 pub fn get_cloud_icc_identity() -> Result<CloudIccIdentity, String> {
+    build_cloud_icc_identity(get_monitors_for_cloud_icc())
+}
+
+pub(crate) fn get_cloud_icc_identity_for_monitor(
+    target: &crate::system::display::DisplayMonitor,
+) -> Result<CloudIccIdentity, String> {
+    let monitors: Vec<_> = get_monitors_for_cloud_icc()
+        .into_iter()
+        .filter(|monitor| {
+            monitor.device_name == target.device_name
+                && target.monitor_id.as_deref() == Some(monitor.instance_name.as_str())
+        })
+        .collect();
+    if monitors.is_empty() {
+        return Err("未能识别所选显示器".into());
+    }
+    build_cloud_icc_identity(monitors)
+}
+
+fn build_cloud_icc_identity(monitors: Vec<CloudIccMonitorInfo>) -> Result<CloudIccIdentity, String> {
     let bios_serial = get_bios_serial_number();
     let macs = get_physical_mac_addresses();
-    let monitors = get_monitors_for_cloud_icc();
 
     // Build candidate arrays
     let mut c1 = Vec::new();

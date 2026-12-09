@@ -1,5 +1,5 @@
 use tauri::Manager;
-use super::{send_slint_ipc_message, SELECTED_MONITOR_INDEX, SLINT_APP_HANDLE};
+use super::{selected_monitor, send_slint_ipc_message, sync_monitor_selection, SLINT_APP_HANDLE};
 
 pub fn sync_slint_telemetry(state: &crate::commands::system_cmd::HardwareState) {
     let vram_used_gb = (state.gpu_vram_used_mb as f64) / 1024.0;
@@ -56,15 +56,15 @@ pub fn sync_slint_telemetry(state: &crate::commands::system_cmd::HardwareState) 
         )
     };
 
-    let sel_idx = SELECTED_MONITOR_INDEX.load(std::sync::atomic::Ordering::Relaxed);
-    let (monitor_name, curr_hz, supported_rates) = if !state.monitors.is_empty() {
-        let m = if sel_idx < state.monitors.len() { &state.monitors[sel_idx] } else { &state.monitors[0] };
+    sync_monitor_selection(&state.monitors);
+    let monitor = selected_monitor(&state.monitors);
+    let (monitor_name, curr_hz, supported_rates) = if let Some(m) = monitor {
         (m.friendly_name.clone(), m.current_hz, m.supported_rates.clone())
     } else {
         (
-            crate::system::i18n::lookup_or(&bundle, "gpu.boe_main", "BOE (Primary)"),
-            state.refresh_rate,
-            vec![60, 144, 240],
+            "—".into(),
+            0,
+            Vec::new(),
         )
     };
 
@@ -87,7 +87,7 @@ pub fn sync_slint_telemetry(state: &crate::commands::system_cmd::HardwareState) 
     };
 
     let (live_battery, live_ac, _) = crate::commands::power_cmd::get_live_power_status();
-    let has_secondary_monitor = state.monitors.len() > 1;
+    let has_secondary_monitor = state.monitors.len() > 1 || monitor.is_none();
     let primary_monitor_name = if !state.monitors.is_empty() {
         state.monitors[0].friendly_name.clone()
     } else {
@@ -349,15 +349,14 @@ pub fn sync_slint_tuning_state() {
 pub fn sync_slint_display_state() {
     let tuning_state = crate::commands::display_cmd::get_display_tuning_state();
     let monitors = crate::system::display::get_all_monitors();
-    let sel_idx = SELECTED_MONITOR_INDEX.load(std::sync::atomic::Ordering::Relaxed);
-    let selected_device = monitors.get(sel_idx).or_else(|| monitors.first()).map(|m| m.device_name.as_str());
-    let calib_state = crate::system::color_calibration::get_color_calibration_state(selected_device);
-    let (monitor_name, curr_hz, supported_rates) = if !monitors.is_empty() {
-        let m = if sel_idx < monitors.len() { &monitors[sel_idx] } else { &monitors[0] };
-        (m.friendly_name.clone(), m.current_hz, m.supported_rates.clone())
-    } else {
-        ("京东方 (主屏)".to_string(), 240, vec![60, 144, 240])
-    };
+    sync_monitor_selection(&monitors);
+    let monitor = selected_monitor(&monitors);
+    let calib_state = monitor.map(|m| {
+        crate::system::color_calibration::get_color_calibration_state(Some(&m.device_name))
+    });
+    let (monitor_name, curr_hz, supported_rates) = monitor
+        .map(|m| (m.friendly_name.clone(), m.current_hz, m.supported_rates.clone()))
+        .unwrap_or_else(|| ("—".into(), 0, Vec::new()));
 
     let (rates_row1, rates_row2) = if supported_rates.len() > 4 {
         let mid = (supported_rates.len() + 1) / 2;
@@ -376,13 +375,13 @@ pub fn sync_slint_display_state() {
     } else {
         Vec::new()
     };
-    let has_secondary_monitor = monitors.len() > 1;
+    let has_secondary_monitor = monitors.len() > 1 || monitor.is_none();
     let primary_monitor_name = if !monitors.is_empty() { monitors[0].friendly_name.clone() } else { "内置主屏".to_string() };
     let secondary_monitor_name = if monitors.len() > 1 { monitors[1].friendly_name.clone() } else { "".to_string() };
 
     let mut profiles_list: Vec<String> = Vec::new();
     let mut profiles_ids: Vec<String> = Vec::new();
-    for p in &calib_state.profiles {
+    for p in calib_state.iter().flat_map(|state| &state.profiles) {
         profiles_list.push(p.name.clone());
         profiles_ids.push(p.id.clone());
     }
@@ -417,8 +416,8 @@ pub fn sync_slint_display_state() {
         "tuning_gain_g": (tuning_state.active_preset.gain_g * 100.0).round() as i64,
         "tuning_gain_b": (tuning_state.active_preset.gain_b * 100.0).round() as i64,
         "tuning_is_modified": false,
-        "active_color_profile": calib_state.active_profile_name,
-        "active_color_profile_id": calib_state.active_profile_id,
+        "active_color_profile": calib_state.as_ref().map_or("—", |state| state.active_profile_name.as_str()),
+        "active_color_profile_id": calib_state.as_ref().map_or("", |state| state.active_profile_id.as_str()),
         "color_profiles_list": profiles_list,
         "color_profiles_ids": profiles_ids,
         "monitor_name": monitor_name,

@@ -134,7 +134,7 @@ export component DrawerDisplayCard inherits Rectangle {
                             }
 
                             // Item 1: 外接副屏 (仅在检测到外接副屏时展示)
-                            if root.has_secondary_monitor: Rectangle {
+                            if root.secondary_monitor_name != "": Rectangle {
                                 height: 26px;
                                 border-radius: 4px;
                                 background: t_m1.has-hover ? AppTheme.surface_pill : transparent;

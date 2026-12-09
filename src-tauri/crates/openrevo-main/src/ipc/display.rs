@@ -66,15 +66,11 @@ pub fn handle(action: &str, val: &serde_json::Value, ui: &MainWindow) -> bool {
             }
             if let Some(p_list) = val.get("color_profiles_list").and_then(|v| v.as_array()) {
                 let names: Vec<slint::SharedString> = p_list.iter().filter_map(|s| s.as_str().map(|str_val| str_val.into())).collect();
-                if !names.is_empty() {
-                    ui.set_color_profiles_list(slint::ModelRc::new(slint::VecModel::from(names)));
-                }
+                ui.set_color_profiles_list(slint::ModelRc::new(slint::VecModel::from(names)));
             }
             if let Some(p_ids) = val.get("color_profiles_ids").and_then(|v| v.as_array()) {
                 let ids: Vec<slint::SharedString> = p_ids.iter().filter_map(|s| s.as_str().map(|str_val| str_val.into())).collect();
-                if !ids.is_empty() {
-                    ui.set_color_profiles_ids(slint::ModelRc::new(slint::VecModel::from(ids)));
-                }
+                ui.set_color_profiles_ids(slint::ModelRc::new(slint::VecModel::from(ids)));
             }
 
             if let Some(mon) = val.get("monitor_name").and_then(|v| v.as_str()) {

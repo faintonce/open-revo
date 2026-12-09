@@ -129,6 +129,8 @@ fn probe_mode_info_uncached(dev_name: Option<&str>) -> Option<ModeInfo> {
 /// Information for an individual connected and active display monitor
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DisplayMonitor {
+    #[serde(skip)]
+    pub monitor_id: Option<String>,
     pub device_name: String,           // e.g. "\\.\DISPLAY1"
     pub friendly_name: String,         // e.g. "原厂内置屏 (京东方 2.5K)" or "外接电竞屏 (Xiaomi)"
     pub is_primary: bool,              // Whether this is the primary Windows desktop monitor
@@ -200,6 +202,7 @@ pub fn get_all_monitors() -> Vec<DisplayMonitor> {
                         );
 
                         monitors.push(DisplayMonitor {
+                            monitor_id: Some(monitor_id),
                             device_name: dev_name,
                             friendly_name,
                             is_primary,
@@ -224,6 +227,7 @@ pub fn get_all_monitors() -> Vec<DisplayMonitor> {
         let current_hz = get_refresh_rate();
         let supported = get_available_refresh_rates();
         monitors.push(DisplayMonitor {
+            monitor_id: None,
             device_name: "\\\\.\\DISPLAY1".into(),
             friendly_name: "默认显示器 (2560x1600)".into(),
             is_primary: true,

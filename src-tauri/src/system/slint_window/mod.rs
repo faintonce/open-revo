@@ -14,9 +14,56 @@ pub use sync::*;
 pub use webview_dock::*;
 
 pub(crate) static SLINT_STDIN: Mutex<Option<ChildStdin>> = Mutex::new(None);
-pub(crate) static LAST_CLOUD_ICC_IDENTITY: parking_lot::Mutex<Option<crate::system::cloud_icc::CloudIccIdentity>> = parking_lot::Mutex::new(None);
-pub(crate) static LAST_CLOUD_ICC_HIT: parking_lot::Mutex<Option<crate::system::cloud_icc::CloudIccFetchHit>> = parking_lot::Mutex::new(None);
-pub(crate) static SELECTED_MONITOR_INDEX: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+use crate::system::cloud_icc::CloudIccFetchHit;
+use crate::system::display::DisplayMonitor;
+
+static LAST_CLOUD_ICC_HIT: parking_lot::Mutex<Option<(DisplayMonitor, CloudIccFetchHit)>> =
+    parking_lot::Mutex::new(None);
+
+#[derive(Default)]
+struct MonitorSelection {
+    displayed: Vec<DisplayMonitor>,
+    selected: Option<DisplayMonitor>,
+}
+
+static MONITOR_SELECTION: std::sync::LazyLock<parking_lot::Mutex<MonitorSelection>> =
+    std::sync::LazyLock::new(|| parking_lot::Mutex::new(MonitorSelection::default()));
+
+fn same_monitor(first: &DisplayMonitor, second: &DisplayMonitor) -> bool {
+    first.monitor_id.is_some()
+        && first.monitor_id == second.monitor_id
+        && first.device_name == second.device_name
+}
+
+fn connected_monitor<'a>(
+    monitors: &'a [DisplayMonitor],
+    target: &DisplayMonitor,
+) -> Option<&'a DisplayMonitor> {
+    monitors.iter().find(|monitor| same_monitor(monitor, target))
+}
+
+fn selected_monitor(monitors: &[DisplayMonitor]) -> Option<&DisplayMonitor> {
+    let selection = MONITOR_SELECTION.lock();
+    match &selection.selected {
+        Some(target) => connected_monitor(monitors, target),
+        None => monitors.first().filter(|monitor| monitor.monitor_id.is_some()),
+    }
+}
+
+fn sync_monitor_selection(monitors: &[DisplayMonitor]) {
+    let mut selection = MONITOR_SELECTION.lock();
+    selection.displayed = monitors.to_vec();
+    if selection.selected.is_none() {
+        selection.selected = monitors.first().filter(|monitor| monitor.monitor_id.is_some()).cloned();
+    }
+}
+
+fn select_monitor(index: usize) {
+    let mut selection = MONITOR_SELECTION.lock();
+    if let Some(monitor) = selection.displayed.get(index).filter(|m| m.monitor_id.is_some()) {
+        selection.selected = Some(monitor.clone());
+    }
+}
 pub(crate) static SLINT_APP_HANDLE: std::sync::Mutex<Option<AppHandle>> = std::sync::Mutex::new(None);
 static LAST_SLINT_TOGGLE: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 

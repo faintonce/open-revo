@@ -2,13 +2,41 @@ use tauri::AppHandle;
 use tauri::Manager;
 use super::super::dialog::open_file_dialog;
 use super::super::sync::sync_slint_display_state;
-use super::super::{send_slint_ipc_message, LAST_CLOUD_ICC_HIT, LAST_CLOUD_ICC_IDENTITY, SELECTED_MONITOR_INDEX};
+use super::super::{
+    connected_monitor, same_monitor, select_monitor, selected_monitor, send_slint_ipc_message,
+    LAST_CLOUD_ICC_HIT,
+};
+use crate::system::cloud_icc::{get_cloud_icc_identity_for_monitor, ExtractedIccItem};
+use crate::system::display::{get_all_monitors, DisplayMonitor};
 
-/// Returns the Windows display device name for the currently selected monitor.
-fn selected_color_device() -> Option<String> {
-    let monitors = crate::system::display::get_all_monitors();
-    let index = SELECTED_MONITOR_INDEX.load(std::sync::atomic::Ordering::Relaxed);
-    monitors.get(index).or_else(|| monitors.first()).map(|m| m.device_name.clone())
+const MONITOR_UNAVAILABLE: &str = "所选显示器已断开，请重新选择显示器";
+
+fn color_device() -> Option<DisplayMonitor> {
+    selected_monitor(&get_all_monitors()).cloned()
+}
+
+fn ensure_connected(target: &DisplayMonitor) -> Result<(), String> {
+    connected_monitor(&get_all_monitors(), target)
+        .map(|_| ())
+        .ok_or_else(|| MONITOR_UNAVAILABLE.into())
+}
+
+fn send_cloud_toast(toast: &str) {
+    send_slint_ipc_message(serde_json::json!({ "action": "cloud_icc_toast", "toast": toast }));
+}
+
+fn send_cloud_search_failure(toast: &str) {
+    send_slint_ipc_message(serde_json::json!({
+        "action": "sync_cloud_icc_hit",
+        "hit_found": false,
+        "toast": toast
+    }));
+}
+
+async fn import_profile(target: &DisplayMonitor, file_name: String, bytes: Vec<u8>) -> Result<(), String> {
+    ensure_connected(target)?;
+    crate::commands::display_cmd::import_custom_color_profile(file_name, bytes, Some(target.device_name.clone())).await?;
+    Ok(())
 }
 
 pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) -> bool {
@@ -50,22 +78,21 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
         }
         "switch_refresh_rate" => {
             if let Some(hz) = val.get("hz").and_then(|h| h.as_i64()) {
-                let sel_idx = SELECTED_MONITOR_INDEX.load(std::sync::atomic::Ordering::Relaxed);
-                let monitors = crate::system::display::get_all_monitors();
-                if sel_idx < monitors.len() && !monitors[sel_idx].is_primary && !monitors[sel_idx].is_internal {
-                    let _ = crate::commands::display_cmd::set_display_monitor_refresh_rate(
-                        monitors[sel_idx].device_name.clone(),
-                        hz as u32,
-                    );
-                } else {
-                    let _ = crate::commands::hardware_cmd::switch_refresh_rate(hz as u32);
+                if let Some(monitor) = color_device() {
+                    if !monitor.is_primary && !monitor.is_internal {
+                        let _ = crate::commands::display_cmd::set_display_monitor_refresh_rate(
+                            monitor.device_name, hz as u32,
+                        );
+                    } else {
+                        let _ = crate::commands::hardware_cmd::switch_refresh_rate(hz as u32);
+                    }
                 }
             }
             true
         }
         "select_monitor_index" => {
             if let Some(idx) = val.get("index").and_then(|i| i.as_u64()) {
-                SELECTED_MONITOR_INDEX.store(idx as usize, std::sync::atomic::Ordering::Relaxed);
+                select_monitor(idx as usize);
                 sync_slint_display_state();
             }
             true
@@ -168,46 +195,51 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
             true
         }
         "import_color_profile" => {
-            let device_name = selected_color_device();
-            tauri::async_runtime::spawn(async move {
-                if let Some(file_path) = open_file_dialog("ICC/ICM 校色文件", "icc;*.icm") {
-                    if let Ok(bytes) = std::fs::read(&file_path) {
-                        let file_name = file_path.file_name()
-                            .and_then(|n| n.to_str())
-                            .unwrap_or("imported.icc")
-                            .to_string();
-                        let _ = crate::commands::display_cmd::import_custom_color_profile(file_name, bytes, device_name.clone()).await;
-                        sync_slint_display_state();
+            if let Some(target) = color_device() {
+                tauri::async_runtime::spawn(async move {
+                    if let Some(path) = open_file_dialog("ICC/ICM 校色文件", "icc;*.icm") {
+                        if let Ok(bytes) = std::fs::read(&path) {
+                            let file_name = path.file_name().and_then(|n| n.to_str())
+                                .unwrap_or("imported.icc").to_string();
+                            let _ = import_profile(&target, file_name, bytes).await;
+                            sync_slint_display_state();
+                        }
                     }
-                }
-            });
+                });
+            }
             true
         }
         "open_cloud_icc" | "refresh_cloud_icc_identity" => {
+            *LAST_CLOUD_ICC_HIT.lock() = None;
+            let Some(target) = color_device() else {
+                send_cloud_search_failure(MONITOR_UNAVAILABLE);
+                return true;
+            };
             tauri::async_runtime::spawn(async move {
-                let id_res = tauri::async_runtime::spawn_blocking(crate::system::cloud_icc::get_cloud_icc_identity).await;
-                if let Ok(Ok(id)) = id_res {
-                    let main_mon = id.monitors.iter().find(|m| m.is_internal).or_else(|| id.monitors.first());
-                    let panel_pnp = main_mon.map(|m| m.pnp.clone()).unwrap_or_else(|| "未检出".into());
-                    let panel_sn = main_mon.map(|m| if m.panel_serial.is_empty() { "(无独立面板SN)".to_string() } else { m.panel_serial.clone() }).unwrap_or_else(|| "(无独立面板SN)".into());
-                    let mac_str = if id.mac_addresses.is_empty() { "未检出".into() } else { id.mac_addresses.join(" / ") };
-
-                    *LAST_CLOUD_ICC_IDENTITY.lock() = Some(id.clone());
-
+                let result = tauri::async_runtime::spawn_blocking(move || get_cloud_icc_identity_for_monitor(&target)).await;
+                if let Ok(Ok(id)) = result {
+                    let panel = &id.monitors[0];
                     send_slint_ipc_message(serde_json::json!({
                         "action": "sync_cloud_icc_identity",
-                        "panel_pnp": panel_pnp,
-                        "panel_sn": panel_sn,
+                        "panel_pnp": panel.pnp,
+                        "panel_sn": if panel.panel_serial.is_empty() { "(无独立面板SN)" } else { &panel.panel_serial },
                         "bios_sn": id.bios_serial,
-                        "mac_address": mac_str,
+                        "mac_address": if id.mac_addresses.is_empty() { "未检出".into() } else { id.mac_addresses.join(" / ") },
                         "arch_name": id.arch_name,
                         "recommended_method": id.recommended_method
                     }));
+                } else {
+                    send_cloud_search_failure("未能识别所选显示器");
                 }
             });
             true
         }
         "start_cloud_icc_search" => {
+            *LAST_CLOUD_ICC_HIT.lock() = None;
+            let Some(target) = color_device() else {
+                send_cloud_search_failure(MONITOR_UNAVAILABLE);
+                return true;
+            };
             let mode = val.get("mode").and_then(|v| v.as_str()).unwrap_or("auto").to_string();
             tauri::async_runtime::spawn(async move {
                 send_slint_ipc_message(serde_json::json!({
@@ -216,141 +248,94 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
                     "status": "正在连接云端校色数据库..."
                 }));
 
-                let id = {
-                    let guard = LAST_CLOUD_ICC_IDENTITY.lock();
-                    guard.clone()
+                let search_target = target.clone();
+                let result = tauri::async_runtime::spawn_blocking(move || get_cloud_icc_identity_for_monitor(&search_target)).await;
+                let Ok(Ok(id)) = result else {
+                    send_cloud_search_failure("未能识别所选显示器");
+                    return;
                 };
-
-                let id = match id {
-                    Some(i) => i,
-                    None => {
-                        let res = tauri::async_runtime::spawn_blocking(crate::system::cloud_icc::get_cloud_icc_identity).await;
-                        match res {
-                            Ok(Ok(i)) => {
-                                *LAST_CLOUD_ICC_IDENTITY.lock() = Some(i.clone());
-                                i
-                            }
-                            _ => {
-                                send_slint_ipc_message(serde_json::json!({
-                                    "action": "sync_cloud_icc_hit",
-                                    "hit_found": false,
-                                    "toast": "未能获取本机硬件特征指纹"
-                                }));
-                                return;
-                            }
-                        }
+                let groups = [
+                    ("50", id.candidates_method1),
+                    ("40", id.candidates_method2),
+                    ("auto", id.candidates_fallback),
+                ];
+                for (method, candidates) in groups {
+                    if mode != "auto" && mode != method {
+                        continue;
                     }
-                };
-
-                let mut candidates: Vec<(String, String)> = Vec::new();
-                if mode == "50" {
-                    for c in &id.candidates_method1 { candidates.push((c.clone(), "50".into())); }
-                } else if mode == "40" {
-                    for c in &id.candidates_method2 { candidates.push((c.clone(), "40".into())); }
-                } else {
-                    for c in &id.candidates_method1 { candidates.push((c.clone(), "50".into())); }
-                    for c in &id.candidates_method2 { candidates.push((c.clone(), "40".into())); }
-                    for c in &id.candidates_fallback { candidates.push((c.clone(), "auto".into())); }
-                }
-
-                let mut hit_opt = None;
-                for (cand, meth) in candidates {
-                    let probe_res = crate::commands::display_cmd::fetch_cloud_icc_profile(cand.clone(), Some(meth), None).await;
-                    if let Ok(hit) = probe_res {
-                        if !hit.icc_profiles.is_empty() {
-                            hit_opt = Some(hit);
-                            break;
+                    for candidate in candidates {
+                        let result = crate::commands::display_cmd::fetch_cloud_icc_profile(candidate, Some(method.into()), None).await;
+                        let Ok(hit) = result else { continue };
+                        if hit.icc_profiles.is_empty() {
+                            continue;
                         }
+                        if !color_device().is_some_and(|current| same_monitor(&current, &target)) {
+                            send_cloud_search_failure("所选显示器已更改，请重新搜索");
+                            return;
+                        }
+                        let count = hit.icc_profiles.len();
+                        let node = if hit.server_url.contains("uniwill") { "Uniwill (40系)" } else { "Aistone (50系)" };
+                        let meta = format!("包大小: {:.1} KB · 节点: {} · 内含 {} 个有效色彩配置", hit.file_size as f64 / 1024.0, node, count);
+                        let message = serde_json::json!({
+                            "action": "sync_cloud_icc_hit",
+                            "hit_found": true,
+                            "file_name": hit.file_name,
+                            "meta": meta,
+                            "profiles": hit.icc_profiles.iter().map(|p| &p.file_name).collect::<Vec<_>>()
+                        });
+                        *LAST_CLOUD_ICC_HIT.lock() = Some((target, hit));
+                        send_slint_ipc_message(message);
+                        return;
                     }
                 }
-
-                if let Some(hit) = hit_opt {
-                    let is_uniwill = hit.server_url.contains("uniwill");
-                    let count = hit.icc_profiles.len();
-                    let meta = format!(
-                        "包大小: {:.1} KB · 节点: {} · 内含 {} 个有效色彩配置",
-                        (hit.file_size as f64) / 1024.0,
-                        if is_uniwill { "Uniwill (40系)" } else { "Aistone (50系)" },
-                        count
-                    );
-                    let profile_names: Vec<String> = hit.icc_profiles.iter().map(|p| p.file_name.clone()).collect();
-                    *LAST_CLOUD_ICC_HIT.lock() = Some(hit.clone());
-
-                    send_slint_ipc_message(serde_json::json!({
-                        "action": "sync_cloud_icc_hit",
-                        "hit_found": true,
-                        "file_name": hit.file_name,
-                        "meta": meta,
-                        "profiles": profile_names
-                    }));
-                } else {
-                    *LAST_CLOUD_ICC_HIT.lock() = None;
-                    send_slint_ipc_message(serde_json::json!({
-                        "action": "sync_cloud_icc_hit",
-                        "hit_found": false,
-                        "toast": "所有候选路径均未命中，当前机型可能未在服务器留存出厂专属校色"
-                    }));
-                }
+                send_cloud_search_failure("未找到所选显示器的出厂校色配置");
             });
             true
         }
-        "apply_cloud_icc_profile" => {
-            let idx = val.get("index").and_then(|v| v.as_i64()).unwrap_or(0) as usize;
-            let device_name = selected_color_device();
+        "apply_cloud_icc_profile" | "apply_all_cloud_icc_profiles" => {
+            let Some(target) = color_device() else {
+                send_cloud_toast(MONITOR_UNAVAILABLE);
+                return true;
+            };
+            let profiles: Vec<ExtractedIccItem> = LAST_CLOUD_ICC_HIT.lock().as_ref()
+                .filter(|(screen, _)| same_monitor(screen, &target))
+                .map(|(_, hit)| {
+                    if action == "apply_all_cloud_icc_profiles" {
+                        hit.icc_profiles.clone()
+                    } else {
+                        let index = val.get("index").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                        hit.icc_profiles.get(index).cloned().into_iter().collect()
+                    }
+                }).unwrap_or_default();
+            if profiles.is_empty() {
+                send_cloud_toast("请重新搜索所选显示器的出厂校色配置");
+                return true;
+            }
             tauri::async_runtime::spawn(async move {
-                let target = {
-                    let guard = LAST_CLOUD_ICC_HIT.lock();
-                    guard.as_ref().and_then(|h| h.icc_profiles.get(idx).cloned())
-                };
-
-                if let Some(p) = target {
-                    let import_res = crate::commands::display_cmd::import_custom_color_profile(p.file_name.clone(), p.file_bytes, device_name.clone()).await;
-                    if let Ok(st) = import_res {
-                        let _ = crate::commands::display_cmd::apply_color_profile(st.active_profile_id, device_name.clone()).await;
+                let count = profiles.len();
+                for profile in profiles {
+                    if let Err(err) = import_profile(&target, profile.file_name, profile.file_bytes).await {
                         sync_slint_display_state();
-                        send_slint_ipc_message(serde_json::json!({
-                            "action": "cloud_icc_toast",
-                            "toast": format!("✔ 已成功应用原厂校色 [{}] 至当前显示器！", p.file_name)
-                        }));
+                        send_cloud_toast(&err);
+                        return;
                     }
                 }
-            });
-            true
-        }
-        "apply_all_cloud_icc_profiles" => {
-            let device_name = selected_color_device();
-            tauri::async_runtime::spawn(async move {
-                let profiles = {
-                    let guard = LAST_CLOUD_ICC_HIT.lock();
-                    guard.as_ref().map(|h| h.icc_profiles.clone()).unwrap_or_default()
-                };
-
-                if !profiles.is_empty() {
-                    let mut last_id = None;
-                    for p in &profiles {
-                        if let Ok(st) = crate::commands::display_cmd::import_custom_color_profile(p.file_name.clone(), p.file_bytes.clone(), device_name.clone()).await {
-                            last_id = Some(st.active_profile_id);
-                        }
-                    }
-                    if let Some(id) = last_id {
-                        let _ = crate::commands::display_cmd::apply_color_profile(id, device_name.clone()).await;
-                    }
-                    sync_slint_display_state();
-                    send_slint_ipc_message(serde_json::json!({
-                        "action": "cloud_icc_toast",
-                        "toast": format!("🎉 全部 {} 个原厂色彩配置已全量导入并同步至显卡色彩管理！", profiles.len())
-                    }));
-                }
+                sync_slint_display_state();
+                send_cloud_toast(&format!("已应用 {} 个出厂校色配置至 {}", count, target.friendly_name));
             });
             true
         }
         "apply_color_profile" => {
-            let prof_id = val.get("profile_id").or_else(|| val.get("profile_name")).and_then(|p| p.as_str()).unwrap_or("default_native").to_string();
-            let device_name = selected_color_device();
-            tauri::async_runtime::spawn(async move {
-                let _ = crate::commands::display_cmd::apply_color_profile(prof_id, device_name).await;
-                sync_slint_display_state();
-            });
+            if let Some(target) = color_device() {
+                let prof_id = val.get("profile_id").or_else(|| val.get("profile_name"))
+                    .and_then(|p| p.as_str()).unwrap_or("default_native").to_string();
+                tauri::async_runtime::spawn(async move {
+                    if ensure_connected(&target).is_ok() {
+                        let _ = crate::commands::display_cmd::apply_color_profile(prof_id, Some(target.device_name)).await;
+                    }
+                    sync_slint_display_state();
+                });
+            }
             true
         }
         "set_miniled_status" | "toggle_miniled" => {
