@@ -4,6 +4,13 @@ use super::super::dialog::open_file_dialog;
 use super::super::sync::sync_slint_display_state;
 use super::super::{send_slint_ipc_message, LAST_CLOUD_ICC_HIT, LAST_CLOUD_ICC_IDENTITY, SELECTED_MONITOR_INDEX};
 
+/// Returns the Windows display device name for the currently selected monitor.
+fn selected_color_device() -> Option<String> {
+    let monitors = crate::system::display::get_all_monitors();
+    let index = SELECTED_MONITOR_INDEX.load(std::sync::atomic::Ordering::Relaxed);
+    monitors.get(index).or_else(|| monitors.first()).map(|m| m.device_name.clone())
+}
+
 pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) -> bool {
     match action {
         "set_gpu_mode" => {
@@ -161,6 +168,7 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
             true
         }
         "import_color_profile" => {
+            let device_name = selected_color_device();
             tauri::async_runtime::spawn(async move {
                 if let Some(file_path) = open_file_dialog("ICC/ICM 校色文件", "icc;*.icm") {
                     if let Ok(bytes) = std::fs::read(&file_path) {
@@ -168,7 +176,7 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
                             .and_then(|n| n.to_str())
                             .unwrap_or("imported.icc")
                             .to_string();
-                        let _ = crate::commands::display_cmd::import_custom_color_profile(file_name, bytes, None).await;
+                        let _ = crate::commands::display_cmd::import_custom_color_profile(file_name, bytes, device_name.clone()).await;
                         sync_slint_display_state();
                     }
                 }
@@ -288,6 +296,7 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
         }
         "apply_cloud_icc_profile" => {
             let idx = val.get("index").and_then(|v| v.as_i64()).unwrap_or(0) as usize;
+            let device_name = selected_color_device();
             tauri::async_runtime::spawn(async move {
                 let target = {
                     let guard = LAST_CLOUD_ICC_HIT.lock();
@@ -295,9 +304,9 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
                 };
 
                 if let Some(p) = target {
-                    let import_res = crate::commands::display_cmd::import_custom_color_profile(p.file_name.clone(), p.file_bytes, None).await;
+                    let import_res = crate::commands::display_cmd::import_custom_color_profile(p.file_name.clone(), p.file_bytes, device_name.clone()).await;
                     if let Ok(st) = import_res {
-                        let _ = crate::commands::display_cmd::apply_color_profile(st.active_profile_id, None).await;
+                        let _ = crate::commands::display_cmd::apply_color_profile(st.active_profile_id, device_name.clone()).await;
                         sync_slint_display_state();
                         send_slint_ipc_message(serde_json::json!({
                             "action": "cloud_icc_toast",
@@ -309,6 +318,7 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
             true
         }
         "apply_all_cloud_icc_profiles" => {
+            let device_name = selected_color_device();
             tauri::async_runtime::spawn(async move {
                 let profiles = {
                     let guard = LAST_CLOUD_ICC_HIT.lock();
@@ -318,12 +328,12 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
                 if !profiles.is_empty() {
                     let mut last_id = None;
                     for p in &profiles {
-                        if let Ok(st) = crate::commands::display_cmd::import_custom_color_profile(p.file_name.clone(), p.file_bytes.clone(), None).await {
+                        if let Ok(st) = crate::commands::display_cmd::import_custom_color_profile(p.file_name.clone(), p.file_bytes.clone(), device_name.clone()).await {
                             last_id = Some(st.active_profile_id);
                         }
                     }
                     if let Some(id) = last_id {
-                        let _ = crate::commands::display_cmd::apply_color_profile(id, None).await;
+                        let _ = crate::commands::display_cmd::apply_color_profile(id, device_name.clone()).await;
                     }
                     sync_slint_display_state();
                     send_slint_ipc_message(serde_json::json!({
@@ -336,8 +346,9 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
         }
         "apply_color_profile" => {
             let prof_id = val.get("profile_id").or_else(|| val.get("profile_name")).and_then(|p| p.as_str()).unwrap_or("default_native").to_string();
+            let device_name = selected_color_device();
             tauri::async_runtime::spawn(async move {
-                let _ = crate::commands::display_cmd::apply_color_profile(prof_id, None).await;
+                let _ = crate::commands::display_cmd::apply_color_profile(prof_id, device_name).await;
                 sync_slint_display_state();
             });
             true

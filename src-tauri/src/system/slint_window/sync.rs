@@ -348,10 +348,10 @@ pub fn sync_slint_tuning_state() {
 
 pub fn sync_slint_display_state() {
     let tuning_state = crate::commands::display_cmd::get_display_tuning_state();
-    let calib_state = crate::system::color_calibration::get_color_calibration_state(None);
-
     let monitors = crate::system::display::get_all_monitors();
     let sel_idx = SELECTED_MONITOR_INDEX.load(std::sync::atomic::Ordering::Relaxed);
+    let selected_device = monitors.get(sel_idx).or_else(|| monitors.first()).map(|m| m.device_name.as_str());
+    let calib_state = crate::system::color_calibration::get_color_calibration_state(selected_device);
     let (monitor_name, curr_hz, supported_rates) = if !monitors.is_empty() {
         let m = if sel_idx < monitors.len() { &monitors[sel_idx] } else { &monitors[0] };
         (m.friendly_name.clone(), m.current_hz, m.supported_rates.clone())
