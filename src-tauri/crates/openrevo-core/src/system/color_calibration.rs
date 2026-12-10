@@ -912,6 +912,7 @@ pub fn get_color_calibration_state(target_dev: Option<&str>) -> ColorCalibration
     .cloned()
     .unwrap_or_else(|| {
         crate::system::display::DisplayMonitor {
+            monitor_id: None,
             device_name: "\\\\.\\DISPLAY1".into(),
             friendly_name: "内建主屏幕".into(),
             is_primary: true,

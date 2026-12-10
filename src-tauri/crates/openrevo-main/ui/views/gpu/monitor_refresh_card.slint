@@ -141,7 +141,7 @@ export component MonitorRefreshCard inherits Rectangle {
                                 }
 
                                 // Item 1: External Secondary Monitor (Strictly conditional)
-                                if root.has_secondary_monitor: Rectangle {
+                                if root.secondary_monitor_name != "": Rectangle {
                                     height: 26px;
                                     border-radius: 4px;
                                     background: t_m1.has-hover ? AppTheme.surface_pill : transparent;
