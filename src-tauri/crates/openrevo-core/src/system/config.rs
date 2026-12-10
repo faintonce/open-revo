@@ -106,6 +106,8 @@ pub struct AppConfig {
     pub keyboard_sleep_timeout: u32, // 0: Always-on, 10, 15, 30, 60 seconds
     #[serde(default)]
     pub lighting: crate::driver::ite_lighting::LightingPresetState,
+    #[serde(default)]
+    pub kb_cycle_colors: Vec<String>,
 
     // GPU Display Mode & 14900HX Safe Guard
     #[serde(default = "default_gpu_mode")]
@@ -493,6 +495,7 @@ impl Default for AppConfig {
             takeover_oem: false,
 
             lighting: crate::driver::ite_lighting::LightingPresetState::default(),
+            kb_cycle_colors: Vec::new(),
             keyboard_sleep_timeout: 0,
 
             gpu_mode: "dgpu".to_string(),

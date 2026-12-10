@@ -166,6 +166,19 @@ pub fn handle(action: &str, val: &serde_json::Value, ui: &MainWindow) -> bool {
             }
             true
         }
+        "sync_lighting_cycle_colors" => {
+            if let Some(arr) = val.get("colors").and_then(|v| v.as_array()) {
+                let colors: Vec<slint::Color> = arr
+                    .iter()
+                    .filter_map(|v| v.as_str())
+                    .map(|hex| slint::Color::from_argb_encoded(parse_hex_color(hex)))
+                    .collect();
+                if colors.len() == 6 {
+                    ui.set_kb_cycle_colors(slint::ModelRc::new(slint::VecModel::from(colors)));
+                }
+            }
+            true
+        }
         "sync_lighting_hardware_info" => {
             if let Some(hlb) = val.get("has_front_lightbar").and_then(|v| v.as_bool()) {
                 ui.set_has_lightbar(hlb);

@@ -32,6 +32,7 @@ export component KeyboardEffectsGrid inherits VerticalLayout {
     in-out property <string> custom_default_color_hex: "#00F0FF";
 
     callback select_effect(int);
+    callback request_kb_cycle_colors();
     callback select_custom_script_id(string);
     callback refresh_custom_scripts();
     callback view_custom_script_source(string);
@@ -50,7 +51,11 @@ export component KeyboardEffectsGrid inherits VerticalLayout {
         color: AppTheme.text_muted;
     }
 
-    // Single Zone Modes (2 modes: 1: 常亮, 2: 彩虹呼吸循环)
+    // 进场时从后端同步六色轮换 palette，确保切回标签页显示持久化值。
+    init => { root.request_kb_cycle_colors(); }
+
+
+    // Single Zone Modes (4 modes: 1 常亮, 2 彩虹循环, 3 单色呼吸, 4 六色轮换)
     if root.is_single_zone : HorizontalLayout {
         spacing: 8px;
 
@@ -68,6 +73,40 @@ export component KeyboardEffectsGrid inherits VerticalLayout {
                 spacing: 2px;
                 Text { text: AppI18n.tr(AppI18n.rev, "lighting.fx_static"); font-size: 12px; font-weight: 700; color: root.kb_effect == 1 ? #34d399 : AppTheme.text_primary; horizontal-alignment: center; }
                 Text { text: AppI18n.tr(AppI18n.rev, "lighting.desc_static_all"); font-size: 10px; color: root.kb_effect == 1 ? #34d399 : AppTheme.text_muted; horizontal-alignment: center; }
+            }
+        }
+
+        // 3: 单色呼吸（EC 硬件 4 色码：白/红/绿/蓝）
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 48px;
+            border-radius: AppTheme.radius_xs;
+            background: root.kb_effect == 3 ? #10b98125 : AppTheme.surface_pill;
+            border-width: 1px;
+            border-color: root.kb_effect == 3 ? #10b981 : AppTheme.border_subtle;
+            TouchArea { mouse-cursor: pointer; clicked => { root.select_effect(3); } }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text { text: AppI18n.tr(AppI18n.rev, "lighting.fx_hw_breath"); font-size: 12px; font-weight: 700; color: root.kb_effect == 3 ? #34d399 : AppTheme.text_primary; horizontal-alignment: center; }
+                Text { text: AppI18n.tr(AppI18n.rev, "lighting.fx_hw_breath_desc"); font-size: 10px; color: root.kb_effect == 3 ? #34d399 : AppTheme.text_muted; horizontal-alignment: center; }
+            }
+        }
+
+        // 4: 六色轮换（软件逐帧驱动，速度走 8 档节拍）
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 48px;
+            border-radius: AppTheme.radius_xs;
+            background: root.kb_effect == 4 ? #10b98125 : AppTheme.surface_pill;
+            border-width: 1px;
+            border-color: root.kb_effect == 4 ? #10b981 : AppTheme.border_subtle;
+            TouchArea { mouse-cursor: pointer; clicked => { root.select_effect(4); } }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text { text: AppI18n.tr(AppI18n.rev, "lighting.fx_six_cycle"); font-size: 12px; font-weight: 700; color: root.kb_effect == 4 ? #34d399 : AppTheme.text_primary; horizontal-alignment: center; }
+                Text { text: AppI18n.tr(AppI18n.rev, "lighting.fx_six_cycle_desc"); font-size: 10px; color: root.kb_effect == 4 ? #34d399 : AppTheme.text_muted; horizontal-alignment: center; }
             }
         }
 
