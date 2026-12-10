@@ -162,6 +162,11 @@ fn handle_system_resume_pipeline(event_name: &str) {
         0x10,
         cfg.fn_lock_enabled,
     );
+    if let Some(target_menu) = cfg.copilot_key_to_menu {
+        if crate::driver::wmi_ec::get_hardware_support_flags().has_copilot_key {
+            let _ = crate::driver::wmi_ec::set_copilot_key_menu_mode_hw(target_menu);
+        }
+    }
     let is_ultrabook = crate::hal::platform_probe::is_ultrabook();
     let supports_legacy_ec = crate::hal::platform_probe::is_tongfang_family() && !is_ultrabook;
     if supports_legacy_ec {

@@ -82,6 +82,7 @@ pub fn ensure_slint_main_process(app: Option<&AppHandle>) {
                     let mut cfg_for_gpu = cfg.clone();
                     let (effective_gpu_mode, is_thin_and_light) =
                         crate::commands::tuning_cmd::resolve_current_gpu_mode(&mut cfg_for_gpu);
+                    let flags = crate::driver::wmi_ec::get_hardware_support_flags();
                     let line = format!("{}\n", serde_json::json!({
                         "action": "sync_state",
                         "app_version": format!("v{}", env!("CARGO_PKG_VERSION")),
@@ -123,6 +124,8 @@ pub fn ensure_slint_main_process(app: Option<&AppHandle>) {
                         "touchpad_locked": !switches.touchpad,
                         "osd_enabled": switches.osd,
                         "fn_locked": switches.fn_lock,
+                        "copilot_to_menu": switches.copilot_key,
+                        "has_copilot_key": flags.has_copilot_key,
                         "wifi_enabled": switches.wifi,
                         "bt_enabled": switches.bluetooth,
                         "balanced_db_enabled": cfg.balanced_gpu_dynamic_boost,

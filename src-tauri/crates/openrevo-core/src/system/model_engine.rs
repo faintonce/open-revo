@@ -1230,7 +1230,7 @@ fn get_baseboard_product() -> Option<String> {
 }
 
 /// Helper: Read OEM ItemSupport BIOS_PROJECT_ID from Windows Registry
-fn read_registry_bios_project_id() -> Option<String> {
+pub fn read_registry_bios_project_id() -> Option<String> {
     #[cfg(windows)]
     unsafe {
         use windows::core::w;
