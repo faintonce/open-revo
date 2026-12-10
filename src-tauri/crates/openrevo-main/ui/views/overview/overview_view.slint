@@ -72,6 +72,8 @@ export component DashboardOverviewView inherits Rectangle {
     in-out property <bool> osd_enabled: true;
     in-out property <bool> win_locked: false;
     in-out property <bool> fn_locked: false;
+    in-out property <bool> has_copilot_key: false;
+    in-out property <bool> copilot_to_menu: false;
     in-out property <bool> keep_awake: false;
     callback toggle_wifi();
     callback toggle_bt();
@@ -81,6 +83,7 @@ export component DashboardOverviewView inherits Rectangle {
     callback toggle_osd();
     callback toggle_win_lock();
     callback toggle_fn_lock();
+    callback toggle_copilot_key();
     callback toggle_keep_awake();
     callback turn_off_screen();
 
@@ -158,6 +161,8 @@ export component DashboardOverviewView inherits Rectangle {
             osd_enabled: root.osd_enabled;
             win_locked: root.win_locked;
             fn_locked: root.fn_locked;
+            has_copilot_key: root.has_copilot_key;
+            copilot_to_menu: root.copilot_to_menu;
             keep_awake: root.keep_awake;
 
             toggle_wifi => { root.toggle_wifi(); }
@@ -168,6 +173,7 @@ export component DashboardOverviewView inherits Rectangle {
             toggle_osd => { root.toggle_osd(); }
             toggle_win_lock => { root.toggle_win_lock(); }
             toggle_fn_lock => { root.toggle_fn_lock(); }
+            toggle_copilot_key => { root.toggle_copilot_key(); }
             toggle_keep_awake => { root.toggle_keep_awake(); }
             turn_off_screen => { root.turn_off_screen(); }
         }

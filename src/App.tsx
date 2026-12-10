@@ -53,6 +53,7 @@ const BLD_PREVIEW_STATE: HardwareState = {
     has_lightbar: false,
     has_win_lock: true,
     has_fn_lock: false,
+    has_copilot_key: false,
     has_battery_limit: false,
     is_rgb_keyboard: true,
     has_water_cooler: false,

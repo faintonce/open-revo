@@ -405,6 +405,16 @@ pub fn spawn_hardware_state_restore(ec_for_restore: crate::driver::ec_bridge::Sh
                 crate::log_info!("POWER_RESTORE", "Startup restored persistent Fn Lock state: enabled={}", cfg.fn_lock_enabled);
             }
         }
+        // Restore Copilot-to-Menu key state on supported hardware only when user explicitly configured it
+        if let Some(target_menu) = cfg.copilot_key_to_menu {
+            if crate::driver::wmi_ec::get_hardware_support_flags().has_copilot_key {
+                if let Err(e) = crate::driver::wmi_ec::set_copilot_key_menu_mode_hw(target_menu) {
+                    crate::log_warn!("POWER_RESTORE", "Startup Copilot key restore failed: {}", e);
+                } else {
+                    crate::log_info!("POWER_RESTORE", "Startup restored persistent Copilot-to-Menu state: enabled={}", target_menu);
+                }
+            }
+        }
         // Restore Keep Awake state from persistent config
         if cfg.keep_awake_enabled {
             crate::system::switches::set_keep_awake(true);

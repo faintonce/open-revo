@@ -238,6 +238,9 @@ pub fn handle(action: &str, val: &serde_json::Value, ui: &MainWindow) -> bool {
             if let Some(hwc) = val.get("has_water_cooler").and_then(|v| v.as_bool()) {
                 ui.set_has_water_cooler(hwc);
             }
+            if let Some(hck) = val.get("has_copilot_key").and_then(|v| v.as_bool()) {
+                ui.set_has_copilot_key(hck);
+            }
             if let Some(bp) = val.get("battery_percent").and_then(|v| v.as_i64()) {
                 ui.set_battery_percent(bp as i32);
             }
@@ -286,6 +289,9 @@ pub fn handle(action: &str, val: &serde_json::Value, ui: &MainWindow) -> bool {
             }
             if let Some(fn_l) = val.get("fn_locked").and_then(|v| v.as_bool()) {
                 ui.set_fn_locked(fn_l);
+            }
+            if let Some(cp) = val.get("copilot_to_menu").and_then(|v| v.as_bool()) {
+                ui.set_copilot_to_menu(cp);
             }
             if let Some(ver) = val.get("app_version").and_then(|v| v.as_str()) {
                 ui.set_app_version(ver.into());
