@@ -419,6 +419,7 @@ fn run_slint_pure_daemon() {
     crate::system::boot_trace::init_boot_trace();
     crate::system::boot_trace::boot_log("BOOT_START", "OpenRevo Slint Pure Daemon engine starting up (0MB WebView2/Tao runtime)...");
     crate::system::logger::init_from_cli();
+    let abnormal_shutdown_recovery = crate::system::abnormal_shutdown::recover_after_unclean_shutdown();
 
     // 2. Hardware Capability Snapshot Cache Warmup
     std::thread::spawn(|| {
@@ -476,6 +477,11 @@ fn run_slint_pure_daemon() {
 
     // 12. Hardware State Restore
     crate::system::power::spawn_hardware_state_restore(ec_for_restore);
+    if let Some(recovery) = abnormal_shutdown_recovery {
+        if crate::system::osd_window::show_abnormal_shutdown_warning(recovery.event_record_id) {
+            crate::system::abnormal_shutdown::mark_warning_delivered(recovery.event_record_id);
+        }
+    }
 
     // 13. Telemetry Loop
     crate::system::telemetry::start_telemetry_loop(None, ec_for_telemetry, gpu_for_telemetry);
@@ -529,6 +535,7 @@ pub fn run_tauri_runtime() {
     crate::system::boot_trace::init_boot_trace();
     crate::system::boot_trace::boot_log("BOOT_START", "OpenRevo engine starting up...");
     crate::system::logger::init_from_cli();
+    let abnormal_shutdown_recovery = crate::system::abnormal_shutdown::recover_after_unclean_shutdown();
 
     // Asynchronously warm up in-memory hardware capability snapshot cache & VBIOS power limits (zero disk persistence)
     std::thread::spawn(|| {
@@ -923,6 +930,11 @@ pub fn run_tauri_runtime() {
 
             // Step 6.9: Restore user configuration and hardware states from last session immediately
             crate::system::power::spawn_hardware_state_restore(ec_for_restore);
+            if let Some(recovery) = abnormal_shutdown_recovery {
+                if crate::system::osd_window::show_abnormal_shutdown_warning(recovery.event_record_id) {
+                    crate::system::abnormal_shutdown::mark_warning_delivered(recovery.event_record_id);
+                }
+            }
 
             // Step 6.10: Build and mount system tray menu and listeners
             let tray = crate::system::tray::build_tray(&app.handle(), ec_for_tray)?;
