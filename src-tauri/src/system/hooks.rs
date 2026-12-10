@@ -228,7 +228,9 @@ unsafe extern "system" fn low_level_keyboard_proc(
             }
 
             // 0.1 Universal Shortcut Bus (Route 2: Hardware & System Shortcut Dispatch)
-            if let Some(app) = APP_HANDLE.get() {
+            // Slint pure-daemon mode has no AppHandle but must still dispatch
+            // hardware/system shortcuts, so the match runs unconditionally.
+            {
                 let is_alt = (kbd_struct.flags.0 & 0x20) != 0
                     || (GetAsyncKeyState(VK_MENU.0 as i32) as u16 & 0x8000) != 0
                     || (GetAsyncKeyState(VK_LMENU.0 as i32) as u16 & 0x8000) != 0
@@ -243,7 +245,7 @@ unsafe extern "system" fn low_level_keyboard_proc(
                     || (GetAsyncKeyState(VK_RWIN.0 as i32) as u16 & 0x8000) != 0;
 
                 if crate::system::shortcuts::check_match_and_trigger(
-                    app, vk, is_ctrl, is_alt, is_shift, is_win,
+                    APP_HANDLE.get(), vk, is_ctrl, is_alt, is_shift, is_win,
                 ) {
                     return LRESULT(1);
                 }
