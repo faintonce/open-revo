@@ -15,6 +15,10 @@ export component SystemSwitchesCard inherits Rectangle {
     in-out property <bool> unlock_battery_limit: false;
     callback request_toggle_unlock_battery();
 
+    // 核显模式解锁（与显卡页的锁定徽标共用同一个配置开关）
+    in-out property <bool> user_unlocked: false;
+    callback toggle_igpu_unlock(bool);
+
     // 4. Wake Window Mode ("remember" | "mini" | "full")
     in-out property <string> wake_window_mode: "remember";
     callback change_wake_window_mode(string);
@@ -447,6 +451,81 @@ export component SystemSwitchesCard inherits Rectangle {
                         border-radius: 9px;
                         background: #ffffff;
                         x: root.unlock_battery_limit ? parent.width - 21px : 3px;
+                        y: 3px;
+                        animate x { duration: 150ms; }
+                    }
+                }
+            }
+        }
+
+        // =====================================================================
+        // Row 2.5: 核显模式解锁 (iGPU Only Unlock)
+        // =====================================================================
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: AppI18n.tr(AppI18n.rev, "system.igpu_unlock_row_title");
+                        font-size: 12px;
+                        font-weight: 600;
+                        color: AppTheme.text_primary;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        border-radius: 3px;
+                        background: root.user_unlocked
+                            ? AppTheme.accent_gold.transparentize(88%)
+                            : AppTheme.surface_pill;
+                        border-width: 1px;
+                        border-color: root.user_unlocked
+                            ? AppTheme.accent_gold.transparentize(60%)
+                            : AppTheme.border_subtle;
+                        height: 18px;
+                        HorizontalLayout {
+                            padding-left: 5px;
+                            padding-right: 5px;
+                            Text {
+                                text: root.user_unlocked
+                                    ? AppI18n.tr(AppI18n.rev, "system.igpu_unlock_badge_unlocked")
+                                    : AppI18n.tr(AppI18n.rev, "system.igpu_unlock_badge_locked");
+                                font-size: 10px;
+                                font-weight: 600;
+                                color: root.user_unlocked ? AppTheme.accent_gold : AppTheme.text_muted;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+                Text {
+                    text: AppI18n.tr(AppI18n.rev, "system.igpu_unlock_row_desc");
+                    font-size: 10px;
+                    color: AppTheme.text_muted;
+                    wrap: word-wrap;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 44px;
+                    height: 24px;
+                    border-radius: 12px;
+                    background: root.user_unlocked ? AppTheme.accent_gold : AppTheme.surface_pill;
+
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.toggle_igpu_unlock(!root.user_unlocked); }
+                    }
+
+                    Rectangle {
+                        width: 18px;
+                        height: 18px;
+                        border-radius: 9px;
+                        background: AppTheme.tag_brand_text;
+                        x: root.user_unlocked ? parent.width - 21px : 3px;
                         y: 3px;
                         animate x { duration: 150ms; }
                     }

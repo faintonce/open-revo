@@ -10,6 +10,11 @@ export component MuxSwitchCard inherits Rectangle {
     in-out property <bool> is_intel: true;
     in-out property <bool> is_thin_and_light: false;
     in-out property <string> igpu_lock_reason: "";
+    in-out property <bool> user_unlocked: false;      // 是否已解锁
+    in-out property <bool> can_unlock_igpu: false;    // 当前是否允许点开解锁弹窗
+
+    // 点击锁定徽标时向上层请求打开解锁弹窗
+    callback request_igpu_unlock();
 
     callback request_mode_switch(string, string); // (mode, title)
 
@@ -421,9 +426,24 @@ export component MuxSwitchCard inherits Rectangle {
                         if !root.is_thin_and_light && !root.is_tri_mode: Rectangle {
                             height: 20px;
                             border-radius: 4px;
-                            background: #f59e0b1a;
+                            // 可点击时给出悬停反馈，暗示"这是一个入口"
+                            background: (root.can_unlock_igpu && lock_badge.has-hover)
+                                ? AppTheme.accent_gold.transparentize(78%)
+                                : AppTheme.accent_gold.transparentize(90%);
                             border-width: 1px;
-                            border-color: #f59e0b50;
+                            border-color: root.can_unlock_igpu
+                                ? AppTheme.accent_gold.transparentize(45%)
+                                : AppTheme.accent_gold.transparentize(70%);
+
+                            lock_badge := TouchArea {
+                                mouse-cursor: root.can_unlock_igpu ? pointer : default;
+                                clicked => {
+                                    if (root.can_unlock_igpu) {
+                                        root.request_igpu_unlock();
+                                    }
+                                }
+                            }
+
                             HorizontalLayout {
                                 padding-left: 6px;
                                 padding-right: 6px;
@@ -432,18 +452,25 @@ export component MuxSwitchCard inherits Rectangle {
                                     source: @image-url("../../assets/icons/lock.svg");
                                     width: 10px;
                                     height: 10px;
-                                    colorize: #f59e0b;
+                                    colorize: AppTheme.accent_gold;
                                     y: (parent.height - self.height) / 2;
                                 }
                                 Text {
                                     text: AppI18n.tr(AppI18n.rev, "gpu.dual_lock_badge");
                                     font-size: 9px;
                                     font-weight: 700;
-                                    color: #f59e0b;
+                                    color: AppTheme.accent_gold;
+                                    vertical-alignment: center;
+                                }
+                                if root.can_unlock_igpu: Text {
+                                    text: AppI18n.tr(AppI18n.rev, "gpu.unlock_badge_hint");
+                                    font-size: 8.5px;
+                                    color: AppTheme.accent_gold;
                                     vertical-alignment: center;
                                 }
                             }
                         }
+
 
                         if root.is_thin_and_light || (root.is_tri_mode && root.gpu_mode == "igpu"): Rectangle {
                             height: 20px;

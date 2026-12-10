@@ -6,6 +6,7 @@ import { SystemClearDataModal } from "modals/system_clear_data_modal.slint";
 import { SystemRestorePlanModal } from "modals/system_restore_plan_modal.slint";
 import { SystemMigrateModal } from "modals/system_migrate_modal.slint";
 import { SystemUpdaterModal } from "modals/system_updater_modal.slint";
+import { IgpuUnlockModal } from "../gpu/igpu_unlock_modal.slint";
 import { AppI18n } from "../../i18n.slint";
 
 export component DashboardSystemView inherits Rectangle {
@@ -17,10 +18,14 @@ export component DashboardSystemView inherits Rectangle {
 
     // 2. Unlock Battery Limit
     in-out property <bool> unlock_battery_limit: false;
+    in-out property <bool> user_unlocked: false;
+    in-out property <string> igpu_lock_reason: "";
+    in-out property <bool> show_igpu_unlock_confirm: false;
     in-out property <bool> show_unlock_battery_confirm: false;
     in-out property <bool> toggling_unlock_battery: false;
     callback confirm_unlock_battery();
     callback disable_unlock_battery();
+    callback toggle_igpu_unlock(bool);
 
     // 4. Wake Window Mode
     in-out property <string> wake_window_mode: "remember";
@@ -104,6 +109,15 @@ export component DashboardSystemView inherits Rectangle {
                 }
             }
 
+            user_unlocked: root.user_unlocked;
+            toggle_igpu_unlock(en) => {
+                if (en) {
+                    root.show_igpu_unlock_confirm = true;
+                } else {
+                    root.toggle_igpu_unlock(false);
+                }
+            }
+
             wake_window_mode: root.wake_window_mode;
             change_wake_window_mode(m) => { root.change_wake_window_mode(m); }
 
@@ -148,6 +162,16 @@ export component DashboardSystemView inherits Rectangle {
     // =========================================================================
     // Modals
     // =========================================================================
+    if root.show_igpu_unlock_confirm: IgpuUnlockModal {
+        unlocking: true;
+        lock_reason: root.igpu_lock_reason;
+        cancel => { root.show_igpu_unlock_confirm = false; }
+        confirm(unlock) => {
+            root.show_igpu_unlock_confirm = false;
+            if (unlock) { root.toggle_igpu_unlock(true); }
+        }
+    }
+
     if root.show_unlock_battery_confirm: SystemUnlockBatteryModal {
         is_open: true;
         is_processing: root.toggling_unlock_battery;

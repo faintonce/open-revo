@@ -8,6 +8,7 @@ import { BrightnessCard } from "brightness_card.slint";
 import { DisplayTuningBar } from "display_tuning_bar.slint";
 import { ColorProfileBar } from "color_profile_bar.slint";
 import { MuxConfirmModal } from "mux_confirm_modal.slint";
+import { IgpuUnlockModal } from "igpu_unlock_modal.slint";
 import { AppI18n } from "../../i18n.slint";
 
 export component DashboardGpuView inherits Rectangle {
@@ -22,6 +23,8 @@ export component DashboardGpuView inherits Rectangle {
     in-out property <bool> is_intel: true;
     in-out property <bool> is_thin_and_light: false;
     in-out property <string> igpu_lock_reason: "";
+    in-out property <bool> user_unlocked: false;
+    in-out property <bool> show_unlock_confirm: false;
     in-out property <int> gpu_temp: 51;
     in-out property <int> gpu_usage: 15;
     in-out property <string> gpu_watts_text: "22.4 W";
@@ -98,6 +101,7 @@ export component DashboardGpuView inherits Rectangle {
     // Callbacks
     callback set_tuning_enabled(bool);
     callback set_gpu_mode(string, bool); // mode, restart_immediately
+    callback unlock_igpu(bool);          // true=解锁，false=恢复锁定
     callback change_brightness(int);
     callback switch_hz(int);
     callback toggle_auto_min_hz();
@@ -150,6 +154,9 @@ export component DashboardGpuView inherits Rectangle {
             is_intel: root.is_intel;
             is_thin_and_light: root.is_thin_and_light;
             igpu_lock_reason: root.igpu_lock_reason;
+            user_unlocked: root.user_unlocked;
+            can_unlock_igpu: root.is_safety_locked && !root.user_unlocked;
+            request_igpu_unlock => { root.show_unlock_confirm = true; }
             request_mode_switch(mode, title) => {
                 root.pending_mode = mode;
                 root.pending_title = title;
@@ -241,6 +248,17 @@ export component DashboardGpuView inherits Rectangle {
         height: max(32px, flick.height * flick.height / flick.content-height);
         border-radius: 1.5px;
         background: AppTheme.accent_active.transparentize(50%);
+    }
+
+    // 6.5 核显模式解锁确认
+    if root.show_unlock_confirm: IgpuUnlockModal {
+        unlocking: true;
+        lock_reason: root.igpu_lock_reason;
+        cancel => { root.show_unlock_confirm = false; }
+        confirm(unlock) => {
+            root.show_unlock_confirm = false;
+            root.unlock_igpu(unlock);
+        }
     }
 
     // 7. Switch Confirmation Modal
