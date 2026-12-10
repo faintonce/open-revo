@@ -465,21 +465,12 @@ pub fn sync_active_machine_profile(profiles: &mut Vec<ModelProfile>) -> bool {
             0
         };
 
-        let tier = crate::hal::get_chassis_architecture_tier();
-        let is_ampere_30_series = tier == crate::hal::ChassisArchitectureTier::DualModeAmpere;
-
         let max_db = if drv_db > 0 {
             drv_db
         } else if target.max_db >= 5 && target.max_db <= 35 {
-            if is_ampere_30_series && target.base_tgp <= 140 {
-                15
-            } else {
-                target.max_db
-            }
-        } else if is_ampere_30_series {
-            15
+            target.max_db
         } else {
-            25
+            15
         };
 
         let has_hw_ec = bal_pl1 > 0 || tur_pl1 > 0 || off_pl1 > 0;

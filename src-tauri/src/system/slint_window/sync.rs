@@ -314,6 +314,7 @@ pub fn sync_slint_tuning_state() {
         "db_watts": profile.gpu_db_watts,
         "base_tgp": base_tgp,
         "supports_ctgp": supports_ctgp,
+        "custom_super_perf_ctgp": if is_mode_locked { None } else { gpu_caps.custom_super_perf_ctgp },
         "ctgp_floor_watts": ctgp_floor_watts,
         "base_tgp_max_watts": base_tgp_max_watts,
         "ctgp_watts": ctgp_watts,

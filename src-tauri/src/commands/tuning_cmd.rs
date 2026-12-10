@@ -669,6 +669,8 @@ pub fn reset_profile_preset(id: String) -> Result<crate::system::config::CustomP
         crate::driver::wmi_ec::heal_gpu_power_contract(
             target.profile.gpu_super_perf,
             Some(target.profile.gpu_db_watts),
+            (crate::system::config::load_config().power_mode == 4)
+                .then_some(target.profile.gpu_db_enabled),
         );
 
         // Heal CPU hardware contract baseline immediately upon reset (clear 105C/0x00 wall & break 55W Limp Mode)
@@ -715,7 +717,11 @@ pub fn heal_gpu_power_contract(
     let cfg = crate::system::config::load_config();
     let super_perf = super_perf_enable.unwrap_or(cfg.custom_profile.gpu_super_perf);
     let db_watts = target_db_watts.or(Some(cfg.custom_profile.gpu_db_watts));
-    let ok = crate::driver::wmi_ec::heal_gpu_power_contract(super_perf, db_watts);
+    let ok = crate::driver::wmi_ec::heal_gpu_power_contract(
+        super_perf,
+        db_watts,
+        (cfg.power_mode == 4).then_some(cfg.custom_profile.gpu_db_enabled),
+    );
     Ok(ok)
 }
 
@@ -1050,19 +1056,26 @@ pub fn apply_live_custom_tweak_internal(
         wmi_ec::wmi_write_ec(wmi_ec::ADDR_TRIGGER_BYTE, (cur_trig & 0x10) | 0x20);
     }
 
-    // Single Atomic Power Actuator replaces all historical ad-hoc GPU writes
-    let actuator = crate::system::actuator::UnifiedPowerActuator::global();
-    let gpu_caps = crate::driver::gpu_bridge::probe_gpu_tuning_capabilities();
-    let floor = gpu_caps.ctgp_floor_watts as u8;
-    let target_offset = ctgp_watts.map(|w| w.saturating_sub(floor));
-
-    let _ = actuator.apply_gpu_state(
-        super_perf,
-        db_enabled,
-        db_watts,
-        target_offset,
-        "Custom Profile Live Tweak",
-    );
+    // Keep GPU power writes separate from CPU, temperature and clock-only edits.
+    if super_perf.is_some() || db_enabled.is_some() || db_watts.is_some() || ctgp_watts.is_some() {
+        let caps = crate::driver::gpu_bridge::probe_gpu_tuning_capabilities();
+        if caps.supports_gpu_tuning && !caps.is_pending {
+            let actuator = crate::system::actuator::UnifiedPowerActuator::global();
+            let target_offset = ctgp_watts.map(|w| w.saturating_sub(caps.ctgp_floor_watts as u8));
+            let label = "Custom Profile Live Tweak";
+            if cfg.power_mode == 4 {
+                // Use the profile's DB fallback when enabling the exclusive Ampere path.
+                let (db_enabled, db_watts) = if super_perf == Some(true) && caps.custom_super_perf_ctgp.is_some() {
+                    (Some(cfg.custom_profile.gpu_db_enabled), Some(cfg.custom_profile.gpu_db_watts))
+                } else {
+                    (db_enabled, db_watts)
+                };
+                actuator.apply_custom_gpu_state(super_perf, db_enabled, db_watts, target_offset, label)?;
+            } else {
+                actuator.apply_gpu_state(super_perf, db_enabled, db_watts, target_offset, label)?;
+            }
+        }
+    }
 
     // Apply GPU clock offsets only if super_perf is active (or explicitly being turned off)
     let is_super_perf = super_perf.unwrap_or(cfg.custom_profile.gpu_super_perf);
@@ -1147,13 +1160,13 @@ pub fn apply_gpu_tuning_state(
     label: Option<String>,
 ) -> Result<crate::system::actuator::UnifiedGpuStateTruth, String> {
     let lbl = label.unwrap_or_else(|| "UI Tuning State Dispatch".to_string());
-    crate::system::actuator::UnifiedPowerActuator::global().apply_gpu_state(
-        super_perf,
-        db_enabled,
-        db_watts,
-        offset_watts,
-        &lbl,
-    )
+    let cfg = crate::system::config::load_config();
+    let actuator = crate::system::actuator::UnifiedPowerActuator::global();
+    if cfg.power_mode == 4 {
+        actuator.apply_custom_gpu_state(super_perf, db_enabled, db_watts, offset_watts, &lbl)
+    } else {
+        actuator.apply_gpu_state(super_perf, db_enabled, db_watts, offset_watts, &lbl)
+    }
 }
 
 #[tauri::command]
