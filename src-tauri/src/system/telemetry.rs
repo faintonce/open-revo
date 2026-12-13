@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::OnceLock;
 use std::time::Duration;
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use tauri::{AppHandle, Emitter};
 
 use crate::driver::ec_bridge::SharedEcBridge;
@@ -12,6 +12,24 @@ use crate::commands::system_cmd::collect_hardware_state;
 static ACTIVE_SUBSCRIBERS: AtomicU32 = AtomicU32::new(0);
 static MAIN_WINDOW_VISIBLE: AtomicBool = AtomicBool::new(true);
 static SCREEN_SUSPENDED: AtomicBool = AtomicBool::new(false);
+static TELEMETRY_WAKE_LOCK: Mutex<u64> = Mutex::new(0);
+static TELEMETRY_WAKE_CV: Condvar = Condvar::new();
+
+/// 立即唤醒处于休眠中的遥测心跳线程，避免打开主界面时干等 20s 待机倒计时
+pub fn wake_telemetry_loop() {
+    let mut seq = TELEMETRY_WAKE_LOCK.lock();
+    *seq = seq.wrapping_add(1);
+    TELEMETRY_WAKE_CV.notify_all();
+}
+
+/// 可被 `wake_telemetry_loop()` 提前打断的休眠，通过版本号避免丢失唤醒信号
+fn sleep_interruptible(last_seq: u64, duration: Duration) {
+    let mut seq = TELEMETRY_WAKE_LOCK.lock();
+    if *seq != last_seq {
+        return;
+    }
+    let _ = TELEMETRY_WAKE_CV.wait_for(&mut seq, duration);
+}
 
 fn get_subscribed_sensors() -> &'static Mutex<HashMap<String, HashSet<String>>> {
     static SENSORS: OnceLock<Mutex<HashMap<String, HashSet<String>>>> = OnceLock::new();
@@ -32,6 +50,7 @@ pub fn register_consumer(consumer_id: &str, sensors: &[String]) {
         sensors.len(),
         count
     );
+    wake_telemetry_loop();
 }
 
 /// Unregister a widget or external consumer when closed
@@ -59,6 +78,9 @@ pub fn set_main_window_visible(visible: bool) {
             visible
         );
     }
+    if visible {
+        wake_telemetry_loop();
+    }
 }
 
 static REBOOT_FREEZE: AtomicBool = AtomicBool::new(false);
@@ -68,6 +90,8 @@ pub fn set_reboot_freeze(freeze: bool) {
     REBOOT_FREEZE.store(freeze, Ordering::SeqCst);
     if freeze {
         crate::log_info!("TELEMETRY", "System reboot initiated: telemetry heartbeat completely frozen.");
+    } else {
+        wake_telemetry_loop();
     }
 }
 
@@ -80,6 +104,9 @@ pub fn set_screen_suspended(suspended: bool) {
             "Screen suspended changed to: {}. (Telemetry loop parked/resumed)",
             suspended
         );
+    }
+    if !suspended {
+        wake_telemetry_loop();
     }
 }
 
@@ -130,15 +157,17 @@ pub fn start_telemetry_loop(
             crate::log_info!("TELEMETRY", "Adaptive dynamic telemetry heartbeat loop initialized.");
             let mut was_active = false;
             loop {
+                let wake_seq = *TELEMETRY_WAKE_LOCK.lock();
+
                 // State 0: System reboot in progress -> Complete freeze to release bus
                 if REBOOT_FREEZE.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(2000));
+                    sleep_interruptible(wake_seq, Duration::from_millis(2000));
                     continue;
                 }
 
                 // State 3: Screen suspended / Lock screen -> Deep Freeze
                 if SCREEN_SUSPENDED.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(2000));
+                    sleep_interruptible(wake_seq, Duration::from_millis(2000));
                     continue;
                 }
 
@@ -160,14 +189,14 @@ pub fn start_telemetry_loop(
                         }
                         crate::system::slint_window::actions::plugins::broadcast_telemetry_to_slint_widgets(&state);
                     }
-                    std::thread::sleep(Duration::from_millis(1500));
+                    sleep_interruptible(wake_seq, Duration::from_millis(1500));
                 } else {
                     if was_active {
                         was_active = false;
                         crate::system::process::trim_process_working_set();
                     }
                     // State 2: Standby Low Power (20s slow heartbeat, zero events emitted)
-                    std::thread::sleep(Duration::from_secs(20));
+                    sleep_interruptible(wake_seq, Duration::from_secs(20));
                 }
             }
         })
