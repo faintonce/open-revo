@@ -83,6 +83,19 @@ pub fn ensure_slint_main_process(app: Option<&AppHandle>) {
                     let (effective_gpu_mode, is_thin_and_light) =
                         crate::commands::tuning_cmd::resolve_current_gpu_mode(&mut cfg_for_gpu);
                     let flags = crate::driver::wmi_ec::get_hardware_support_flags();
+                    // 型号单独先发：不依赖温度/功耗等慢速遥测，避免首帧停在占位符。
+                    // GPU 名称经 resolve_gpu_display_name 归一化，纯核显机型不会把
+                    // 内部标记串（如 __igpu__）直接显示到界面上。
+                    let identity_line = format!("{}\n", serde_json::json!({
+                        "action": "sync_identity",
+                        "cpu_name": crate::system::cpu_monitor::get_cpu_brand_string(),
+                        "gpu_name": crate::driver::gpu_bridge::resolve_gpu_display_name(
+                            &crate::driver::gpu_bridge::get_gpu_name_cached()
+                        ),
+                    }));
+                    let _ = stdin.write_all(identity_line.as_bytes());
+                    let _ = stdin.flush();
+
                     let line = format!("{}\n", serde_json::json!({
                         "action": "sync_state",
                         "app_version": format!("v{}", env!("CARGO_PKG_VERSION")),
