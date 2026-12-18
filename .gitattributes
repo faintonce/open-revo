@@ -1,0 +1,6 @@
+# Keep files that Tauri / tauri-build rewrite (or that carry the app version)
+# at LF on every platform. Without this, Windows clones with core.autocrlf=true
+# check them out as CRLF and the LF rewrite during `tauri build` shows up as a
+# phantom modification that blocks `git pull --ff-only`.
+src-tauri/Cargo.toml text eol=lf
+src-tauri/gen/schemas/*.json text eol=lf
