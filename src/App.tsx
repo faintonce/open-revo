@@ -158,15 +158,39 @@ export default function App() {
 
     fetchCaps();
 
-    let unlistenTopology: (() => void) | undefined;
-    listen('lighting://topology_rehashed', () => {
+    let cancelled = false;
+    const disposers: Array<() => void> = [];
+    const registerListen = (start: () => Promise<() => void>) => {
+      let pending: Promise<() => void>;
+      try {
+        pending = start();
+      } catch (_) {
+        return;
+      }
+      pending
+        .then((un) => {
+          if (cancelled) {
+            try {
+              un();
+            } catch (_) {}
+          } else {
+            disposers.push(un);
+          }
+        })
+        .catch(() => {});
+    };
+
+    registerListen(() => listen('lighting://topology_rehashed', () => {
       fetchCaps();
-    }).then((unsub) => {
-      unlistenTopology = unsub;
-    });
+    }));
 
     return () => {
-      if (unlistenTopology) unlistenTopology();
+      cancelled = true;
+      for (const dispose of disposers.splice(0)) {
+        try {
+          dispose();
+        } catch (_) {}
+      }
     };
   }, [isBldPreview]);
 
@@ -406,8 +430,29 @@ export default function App() {
     bootSync();
 
     // Responsive hardware state event bus subscription (zero polling overhead)
-    let unlistenTelemetry: (() => void) | undefined;
-    listen<HardwareState>('hardware-state-updated', (event) => {
+    let cancelled = false;
+    const disposers: Array<() => void> = [];
+    const registerListen = (start: () => Promise<() => void>) => {
+      let pending: Promise<() => void>;
+      try {
+        pending = start();
+      } catch (_) {
+        return;
+      }
+      pending
+        .then((un) => {
+          if (cancelled) {
+            try {
+              un();
+            } catch (_) {}
+          } else {
+            disposers.push(un);
+          }
+        })
+        .catch(() => {});
+    };
+
+    registerListen(() => listen<HardwareState>('hardware-state-updated', (event) => {
       const state = event.payload;
       const now = Date.now();
       const lock = overrideLockRef.current;
@@ -425,9 +470,7 @@ export default function App() {
         return merged;
       });
       setIsTauriEnv(true);
-    }).then((un) => {
-      unlistenTelemetry = un;
-    }).catch(() => {});
+    }));
 
     // Slow fallback watchdog timer (10s) just in case event stream is quiet
     const timer = setInterval(fetchStatus, 10000);
@@ -451,37 +494,27 @@ export default function App() {
       }
     };
 
-    let unlistenReset: (() => void) | undefined;
-    let unlistenSyncMode: (() => void) | undefined;
-    let unlistenFocus: (() => void) | undefined;
-    let unlistenMode: (() => void) | undefined;
-    let unlistenFan: (() => void) | undefined;
-    let unlistenWinLock: (() => void) | undefined;
-    let unlistenDcStatus: (() => void) | undefined;
-    let unlistenUnlockBattery: (() => void) | undefined;
-    let unlistenGpuLimits: (() => void) | undefined;
-    let unlistenPowerPresets: (() => void) | undefined;
-
-    listen('gpu-power-limits-ready', () => {
+    registerListen(() => listen('gpu-power-limits-ready', () => {
       fetchStatus();
-    }).then((fn) => {
-      unlistenGpuLimits = fn;
-    }).catch(() => {});
+    }));
 
-    listen<any>('factory-power-presets-ready', (event) => {
+    registerListen(() => listen<any>('factory-power-presets-ready', (event) => {
       if (event.payload) {
         setHardwareState((prev) => ({
           ...prev,
           power_presets: event.payload,
         }));
       }
-    }).then((fn) => {
-      unlistenPowerPresets = fn;
-    }).catch(() => {});
+    }));
 
+    let currentWindow: ReturnType<typeof getCurrentWindow> | undefined;
     try {
-      const win = getCurrentWindow();
-      win.listen('reset-to-mini', async () => {
+      currentWindow = getCurrentWindow();
+    } catch (_) {}
+
+    if (currentWindow) {
+      const win = currentWindow;
+      registerListen(() => win.listen('reset-to-mini', async () => {
         let logicalWidth = window.innerWidth;
         try {
           const sz = await win.innerSize();
@@ -496,34 +529,26 @@ export default function App() {
           return;
         }
         setIsExpanded(false);
-      }).then((fn) => {
-        unlistenReset = fn;
-      });
+      }));
 
-      win.listen<boolean>('sync-window-mode', (event) => {
+      registerListen(() => win.listen<boolean>('sync-window-mode', (event) => {
         setIsExpanded(event.payload);
-      }).then((fn) => {
-        unlistenSyncMode = fn;
-      });
+      }));
 
-      win.listen('tauri://focus', () => {
+      registerListen(() => win.listen('tauri://focus', () => {
         syncModeWithWindowSize();
         fetchStatus();
         invoke('report_window_visibility', { visible: true }).catch(() => {});
-      }).then((fn) => {
-        unlistenFocus = fn;
-      });
+      }));
 
-      listen<number>('physical-mode-switched', (event) => {
+      registerListen(() => listen<number>('physical-mode-switched', (event) => {
         const nextMode = event.payload as PowerMode;
         console.log('[Hardware Key] Mode switched by chassis Q-Key to:', nextMode);
         overrideLockRef.current.power_mode = { val: nextMode, expiry: Date.now() + 5000 };
         setHardwareState((prev) => ({ ...prev, power_mode: nextMode }));
-      }).then((fn) => {
-        unlistenMode = fn;
-      });
+      }));
 
-      listen<boolean>('physical-fan-boost-switched', (event) => {
+      registerListen(() => listen<boolean>('physical-fan-boost-switched', (event) => {
         const nextFan = event.payload;
         console.log('[Hardware Key] Fan Boost switched by chassis Q-Key to:', nextFan);
         overrideLockRef.current.fan_boost = { val: nextFan, expiry: Date.now() + 4000 };
@@ -531,31 +556,23 @@ export default function App() {
           ...prev,
           fan_boost: nextFan,
         }));
-      }).then((fn) => {
-        unlistenFan = fn;
-      });
+      }));
 
-      listen<boolean>('win-lock-state-changed', (event) => {
+      registerListen(() => listen<boolean>('win-lock-state-changed', (event) => {
         console.log('[Hardware Watcher] Win lock state changed to:', event.payload);
         setHardwareState((prev) => ({ ...prev, win_key_locked: event.payload }));
-      }).then((fn) => {
-        unlistenWinLock = fn;
-      });
+      }));
 
-      listen<boolean>('unlock-battery-power-limit-changed', (event) => {
+      registerListen(() => listen<boolean>('unlock-battery-power-limit-changed', (event) => {
         console.log('[Hardware Watcher] Unlock battery power limit changed to:', event.payload);
         setHardwareState((prev) => ({ ...prev, unlock_battery_power_limit: event.payload }));
-      }).then((fn) => {
-        unlistenUnlockBattery = fn;
-      });
+      }));
 
-      listen<boolean>('dc-status-changed', (event) => {
+      registerListen(() => listen<boolean>('dc-status-changed', (event) => {
         console.log('[Hardware Watcher] DC power state changed to:', event.payload);
         setHardwareState((prev) => ({ ...prev, is_dc_online: event.payload }));
-      }).then((fn) => {
-        unlistenDcStatus = fn;
-      });
-    } catch (_) {}
+      }));
+    }
 
     // Prevent browser default refresh (F5 / Ctrl+R) from breaking window layout
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -570,18 +587,13 @@ export default function App() {
     syncModeWithWindowSize();
 
     return () => {
+      cancelled = true;
       clearInterval(timer);
-      if (unlistenTelemetry) unlistenTelemetry();
-      if (unlistenReset) unlistenReset();
-      if (unlistenSyncMode) unlistenSyncMode();
-      if (unlistenFocus) unlistenFocus();
-      if (unlistenMode) unlistenMode();
-      if (unlistenFan) unlistenFan();
-      if (unlistenWinLock) unlistenWinLock();
-      if (unlistenDcStatus) unlistenDcStatus();
-      if (unlistenUnlockBattery) unlistenUnlockBattery();
-      if (unlistenGpuLimits) unlistenGpuLimits();
-      if (unlistenPowerPresets) unlistenPowerPresets();
+      for (const dispose of disposers.splice(0)) {
+        try {
+          dispose();
+        } catch (_) {}
+      }
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('resize', syncModeWithWindowSize);
       window.removeEventListener('focus', syncModeWithWindowSize);
