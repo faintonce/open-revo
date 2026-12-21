@@ -195,6 +195,7 @@
     "tab_sponsor": "关于与支持作者",
     "active_plugin_prefix": "当前活跃第三方扩展: ",
     "sub_overview": "核心硬件实时遥测与性能调控中枢",
+    "reading_telemetry": "硬件数据读取中…",
     "sub_gpu": "独显直连 (dGPU) / 混合模式 / 纯集显低功耗一键切换",
     "sub_tuning": "CPU / GPU 功耗墙深度解限与原厂温控策略调校",
     "sub_lighting": "电竞矩阵背光与水冷氛围灯动态联动联动",

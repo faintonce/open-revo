@@ -1,5 +1,6 @@
 import { AppTheme } from "../../theme.slint";
 import { AppI18n } from "../../i18n.slint";
+import { AppTelemetry } from "../../telemetry.slint";
 
 export component DrawerPowerCard inherits Rectangle {
     background: AppTheme.surface_card;
@@ -55,7 +56,7 @@ export component DrawerPowerCard inherits Rectangle {
             }
 
             Text {
-                text: "CPU: " + cpu_temp + "°C · Fan: " + cpu_rpm + " RPM";
+                text: "CPU: " + AppTelemetry.reading(cpu_temp) + "°C · Fan: " + AppTelemetry.reading(cpu_rpm) + " RPM";
                 font-size: 10px;
                 font-weight: 600;
                 color: #38bdf8;

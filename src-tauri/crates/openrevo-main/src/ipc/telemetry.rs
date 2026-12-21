@@ -109,6 +109,22 @@ pub fn handle(action: &str, val: &serde_json::Value, ui: &MainWindow) -> bool {
         ui.set_oem_running(orun);
     }
 
+    // Only a complete sensor frame can replace the UI's preview values.
+    // Power targets and device identity can arrive independently.
+    let telemetry = ui.global::<crate::AppTelemetry>();
+    if action == "telemetry" && !telemetry.get_ready() {
+        let numbers = [
+            "cpu_temp", "cpu_mhz", "cpu_usage", "cpu_rpm",
+            "gpu_temp", "gpu_mhz", "gpu_usage", "gpu_rpm", "vram_usage",
+        ];
+        let labels = ["cpu_watts_text", "gpu_watts_text", "vram_text"];
+        if numbers.iter().all(|key| val[*key].is_i64())
+            && labels.iter().all(|key| val[*key].is_string())
+        {
+            telemetry.set_ready(true);
+        }
+    }
+
     if ui.window().is_visible() {
         ui.set_redraw_tick(ui.get_redraw_tick().wrapping_add(1));
         ui.window().request_redraw();

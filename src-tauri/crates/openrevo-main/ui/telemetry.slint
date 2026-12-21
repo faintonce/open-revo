@@ -1,0 +1,9 @@
+// The host can sync settings and model names before sending sensor readings.
+// A stopped fan and an idle GPU both have valid zero readings.
+export global AppTelemetry {
+    in-out property <bool> ready: false;
+
+    public pure function reading(value: int) -> string {
+        return ready ? "\{value}" : "--";
+    }
+}
