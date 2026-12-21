@@ -1,5 +1,6 @@
 import { AppTheme } from "../../theme.slint";
 import { AppI18n } from "../../i18n.slint";
+import { AppTelemetry } from "../../telemetry.slint";
 
 export component DrawerGpuCard inherits Rectangle {
     background: AppTheme.surface_card;
@@ -49,7 +50,7 @@ export component DrawerGpuCard inherits Rectangle {
             }
 
             Text {
-                text: "GPU: " + gpu_temp + "°C · Fan: " + gpu_rpm + " RPM";
+                text: "GPU: " + AppTelemetry.reading(gpu_temp) + "°C · Fan: " + AppTelemetry.reading(gpu_rpm) + " RPM";
                 font-size: 10px;
                 font-weight: 600;
                 color: #10b981;
