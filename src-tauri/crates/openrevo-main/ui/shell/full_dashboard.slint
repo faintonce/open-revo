@@ -1,4 +1,5 @@
 import { AppTheme } from "../theme.slint";
+import { AppTelemetry } from "../telemetry.slint";
 import { DashboardSidebar, PluginItemData } from "sidebar.slint";
 import { DashboardHeader } from "header.slint";
 import { DashboardOverviewView } from "../views/overview/overview_view.slint";
@@ -657,6 +658,7 @@ export component FullDashboard inherits Rectangle {
             VerticalLayout {
                 // 2.1 Top Right Header Bar (Only visible when NOT in tuning sub-view)
             if !root.is_in_tuning_view: DashboardHeader {
+                reading_telemetry: root.active_tab == 0 && root.active_plugin_id == "" && !AppTelemetry.ready;
                 title: root.active_plugin_id != "" ? AppI18n.tr(AppI18n.rev, "shell.plugin_panel") :
                        (root.active_tab == 0 ? AppI18n.tr(AppI18n.rev, "shell.tab_overview") :
                        (root.active_tab == 1 ? AppI18n.tr(AppI18n.rev, "shell.tab_gpu") :

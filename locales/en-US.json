@@ -195,6 +195,7 @@
     "tab_sponsor": "About & Sponsor",
     "active_plugin_prefix": "Active third-party plugin: ",
     "sub_overview": "Real-time hardware telemetry & performance hub",
+    "reading_telemetry": "Reading hardware data…",
     "sub_gpu": "One-click dGPU / Hybrid / iGPU mode switching & display calibration",
     "sub_tuning": "CPU / GPU power limits & custom fan curve tuning",
     "sub_lighting": "Per-key RGB matrix, lightbar & ambient lighting studio",

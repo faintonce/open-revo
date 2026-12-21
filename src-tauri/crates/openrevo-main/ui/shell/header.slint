@@ -7,6 +7,7 @@ export component DashboardHeader inherits Rectangle {
 
     in-out property <string> title: AppI18n.tr(AppI18n.rev, "shell.tab_overview");
     in-out property <string> subtitle: AppI18n.tr(AppI18n.rev, "shell.sub_overview");
+    in property <bool> reading_telemetry: false;
 
     callback toggle_theme();
     callback collapse_to_mini();
@@ -42,9 +43,9 @@ export component DashboardHeader inherits Rectangle {
                 }
 
                 Text {
-                    text: root.subtitle;
+                    text: root.reading_telemetry ? AppI18n.tr(AppI18n.rev, "shell.reading_telemetry") : root.subtitle;
                     font-size: 10px;
-                    color: AppTheme.text_muted;
+                    color: root.reading_telemetry ? AppTheme.accent_active : AppTheme.text_muted;
                     vertical-alignment: center;
                 }
             }
