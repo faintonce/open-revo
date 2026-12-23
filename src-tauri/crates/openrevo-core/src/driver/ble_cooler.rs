@@ -13,7 +13,7 @@ use windows::Devices::Bluetooth::GenericAttributeProfile::{
 };
 use windows::Devices::Bluetooth::{BluetoothCacheMode, BluetoothConnectionStatus, BluetoothLEDevice};
 use windows::Storage::Streams::DataWriter;
-use crate::driver::wmi_ec::ADDR_WATER_COOLER_FLAG;
+use crate::driver::wmi_ec::{ADDR_WATER_COOLER_FLAG, MASK_WATER_COOLER_CONNECTED};
 
 const NUS_SERVICE_UUID: GUID = GUID::from_u128(0x6e400001_b5a3_f393_e0a9_e50e24dcca9e);
 const NUS_TX_WRITE_UUID: GUID = GUID::from_u128(0x6e400002_b5a3_f393_e0a9_e50e24dcca9e);
@@ -21,6 +21,29 @@ const NUS_RX_NOTIFY_UUID: GUID = GUID::from_u128(0x6e400003_b5a3_f393_e0a9_e50e2
 
 // Default Water Cooler MAC address (0 = auto-scan on first connection)
 pub const DEFAULT_WATER_COOLER_MAC: u64 = 0;
+
+/// Sets or clears only the bit that tells the EC a water cooler is connected.
+/// The other bits of that byte belong to the EC and must be preserved.
+fn water_cooler_ec_flag(current: u8, connected: bool) -> u8 {
+    if connected {
+        current | MASK_WATER_COOLER_CONNECTED
+    } else {
+        current & !MASK_WATER_COOLER_CONNECTED
+    }
+}
+
+fn set_water_cooler_ec_flag(connected: bool) {
+    let result = crate::driver::wmi_ec::wmi_modify_ec(ADDR_WATER_COOLER_FLAG, |v| {
+        water_cooler_ec_flag(v, connected)
+    });
+    if result.is_none() {
+        crate::log_warn!(
+            "BLE_COOLER",
+            "Could not update EC water cooler flag (connected={})",
+            connected
+        );
+    }
+}
 
 pub fn mac_str_to_u64(mac_str: &str) -> Option<u64> {
     let clean = mac_str.replace(':', "").replace('-', "").trim().to_string();
@@ -962,7 +985,7 @@ impl BleCoolerController {
         *self.active_char.lock() = None;
 
         // 2. Clear EC Water Cooling status flag
-        crate::driver::wmi_ec::wmi_write_ec(ADDR_WATER_COOLER_FLAG, 0);
+        set_water_cooler_ec_flag(false);
         crate::log_info!("BLE_COOLER", "Graceful hardware shutdown complete.");
         self.notify_supervisor();
     }
@@ -1504,7 +1527,7 @@ impl BleCoolerController {
         crate::log_info!("BLE_COOLER", "Connected! Initializing pump, fan and flow query...");
 
         // Inform EC of water cooler connected
-        crate::driver::wmi_ec::wmi_write_ec(ADDR_WATER_COOLER_FLAG, 1);
+        set_water_cooler_ec_flag(true);
 
         // Gently apply pump, fan, LED with sufficient pacing so UART RX buffer doesn't overflow
         let cur_tier = CoolerPumpTier::from_u8(self.state.pump_tier.load(Ordering::SeqCst));
@@ -1733,8 +1756,10 @@ impl BleCoolerController {
             let _ = write_frame(&write_char, &[0xFE, 0x1B, 0x00, 0x00, 0x00, 0x00, 0x00, 0xEF]);
             let _ = write_frame(&write_char, &[0xFE, 0x1E, 0x00, 0x00, 0x00, 0x00, 0x00, 0xEF]);
             let _ = write_frame(&write_char, &[0xFE, 0x33, 0x00, 0x00, 0x00, 0x00, 0x00, 0xEF]);
-            crate::driver::wmi_ec::wmi_write_ec(ADDR_WATER_COOLER_FLAG, 0);
         }
+
+        // Also on a lost link: the EC must not stay in water cooling mode without a cooler
+        set_water_cooler_ec_flag(false);
 
         *self.active_char.lock() = None;
         drop(guard);
@@ -1750,6 +1775,15 @@ impl BleCoolerController {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_water_cooler_ec_flag_only_touches_bit1() {
+        // 0x11 is the byte reported on GM6IX9B: bit 1 must be set, the rest kept
+        assert_eq!(water_cooler_ec_flag(0x11, true), 0x13);
+        assert_eq!(water_cooler_ec_flag(0x13, true), 0x13);
+        assert_eq!(water_cooler_ec_flag(0x13, false), 0x11);
+        assert_eq!(water_cooler_ec_flag(0x11, false), 0x11);
+    }
 
     #[test]
     fn test_strategy_params_fixed_modes() {

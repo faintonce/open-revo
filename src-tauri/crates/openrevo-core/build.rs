@@ -330,6 +330,7 @@ pub mod mask {
     pub const MASK_QKEY_WHITE_AC_RECOVERY: u8 = 0x80;
     pub const MASK_QKEY_WHITE_CAMERA_CUTOFF: u8 = 0x40;
     pub const MASK_LIQUID_COOLING_SUPPORT: u8 = 0x80;
+    pub const MASK_WATER_COOLER_CONNECTED: u8 = 0x02;
     pub const FAN_TABLE_LATCH_BIT: u8 = 0x04;
     pub const FAN_BOOST_CLAMP_BIT: u8 = 0x40;
     pub const SUPER_PERF_BIT: u8 = 0x10;
