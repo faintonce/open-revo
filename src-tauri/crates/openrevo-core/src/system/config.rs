@@ -1274,7 +1274,11 @@ fn read_config_document(path: &std::path::Path) -> Result<Option<(AppConfig, boo
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error.to_string()),
     };
-    let mut value: serde_json::Value = serde_json::from_str(&content).map_err(|e| e.to_string())?;
+    // Windows tools such as PowerShell 5 `Set-Content -Encoding utf8` and some editors write a
+    // UTF-8 BOM, which serde_json rejects with "expected value at line 1 column 1". Tolerate it
+    // instead of discarding the user's whole configuration.
+    let content = content.strip_prefix('\u{feff}').unwrap_or(&content);
+    let mut value: serde_json::Value = serde_json::from_str(content).map_err(|e| e.to_string())?;
     let fields = value.as_object_mut().ok_or("Configuration must be a JSON object")?;
     let mut migrate = fields.remove("hardware_snapshot").is_some();
     migrate |= fields.remove("custom_profile").is_some();
@@ -1576,6 +1580,20 @@ mod regression_tests {
             assert!(read_config_document(&path).is_err());
             assert_eq!(fs::read_to_string(&path).unwrap(), invalid);
         }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn regression_config_with_utf8_bom_is_loaded() {
+        let path = std::env::temp_dir().join(format!("openrevo-config-bom-{}.json", std::process::id()));
+        let json = serde_json::to_string(&AppConfig::default()).unwrap();
+        let mut bytes = vec![0xEF, 0xBB, 0xBF];
+        bytes.extend_from_slice(json.as_bytes());
+        fs::write(&path, &bytes).unwrap();
+        let (cfg, _) = read_config_document(&path)
+            .unwrap()
+            .expect("config with UTF-8 BOM should be loaded instead of rejected");
+        assert_eq!(cfg.power_mode, AppConfig::default().power_mode);
         fs::remove_file(path).unwrap();
     }
 
