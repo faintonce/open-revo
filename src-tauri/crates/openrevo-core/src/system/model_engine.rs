@@ -258,6 +258,23 @@ pub fn extract_brand_token(s: &str) -> Option<&'static str> {
     None
 }
 
+// GM5HG0A (RTX 4060) shares EC ProjectID 25 and the Yilong brand with
+// GM5HG7A (RTX 4070). Neither field identifies the calibration.
+fn gm5hg0a_profile(profiles: &[ModelProfile]) -> Option<usize> {
+    profiles.iter().position(|p| {
+        !p.is_inferred && p.model_id.trim().eq_ignore_ascii_case("GM5HG0A")
+    })
+}
+
+fn clear_stale_selection(profiles: &mut [ModelProfile]) -> bool {
+    let mut changed = false;
+    for p in profiles {
+        changed |= p.mine;
+        p.mine = false;
+    }
+    changed
+}
+
 /// Identifies the current machine's profile, ensures mine: true is set on it (and mine: false on all others),
 /// populates display_name with the full device name, initializes alias if empty, and ensures mine: true is always at Index 0.
 /// Returns true if any modification was made (meaning file should be saved).
@@ -376,6 +393,15 @@ pub fn sync_active_machine_profile(profiles: &mut Vec<ModelProfile>) -> bool {
     }
 
     let mut changed = false;
+
+    // A stale mine flag or a rewritten display name can also select a
+    // sibling profile. Check the original ID before mutating any profile.
+    if clean_board == "GM5HG0A" {
+        matched_idx = gm5hg0a_profile(profiles);
+        if matched_idx.is_none() {
+            return clear_stale_selection(profiles);
+        }
+    }
 
     let target_idx = match matched_idx {
         Some(i) => i,
@@ -1160,7 +1186,9 @@ pub fn detect_model_profile() -> ModelMatchResult {
     let cpu_brand = crate::system::cpu_monitor::get_cached_cpu_brand();
     let gpu_name = crate::driver::gpu_bridge::get_gpu_name_cached();
     let mut inferred = synthesize_hardware_profile(&cpu_brand, &gpu_name);
-    let is_unadapted = crate::hal::platform_probe::get_platform_channel() == crate::hal::platform_probe::PlatformChannelKind::Unknown;
+    let unmatched_4060 = board.trim().eq_ignore_ascii_case("GM5HG0A");
+    let is_unadapted = unmatched_4060
+        || crate::hal::platform_probe::get_platform_channel() == crate::hal::platform_probe::PlatformChannelKind::Unknown;
     if is_unadapted {
         inferred.mine = false;
         inferred.factory_specs = None;
@@ -1173,7 +1201,9 @@ pub fn detect_model_profile() -> ModelMatchResult {
         ec_project_id: ec_pid,
         bios_project_id: reg_bios_pid,
         is_trusted: !is_unadapted,
-        confidence_reason: if is_unadapted {
+        confidence_reason: if unmatched_4060 {
+            "GM5HG0A 未匹配到专用档案，未启用其他板号的预设。".to_string()
+        } else if is_unadapted {
             "当前机型尚未适配声明式驱动契约，已启用安全只读保护，禁止自定义调优".to_string()
         } else {
             let channel = crate::hal::platform_probe::get_platform_channel();
@@ -1328,6 +1358,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn gm5hg0a_does_not_inherit_cached_4070_presets() {
+        let mut p = get_builtin_profiles().into_iter().find(|p| p.model_id == "GM5HG7A").unwrap();
+        assert_eq!(p.project_id, 25);
+        p.mine = true;
+        p.display_name = "Yilong15Pro Series GM5HG0A".into();
+        p.alias = "saved alias".into();
+        let mut profiles = vec![p];
+        assert_eq!(gm5hg0a_profile(&profiles), None);
+        assert!(clear_stale_selection(&mut profiles));
+        assert!(!clear_stale_selection(&mut profiles));
+        assert_eq!(profiles[0].alias, "saved alias");
+        assert!(profiles[0].presets.is_some());
+    }
+
+    #[test]
+    fn gm5hg0a_accepts_only_an_exact_non_inferred_profile() {
+        let mut profiles = get_builtin_profiles();
+        profiles.retain(|p| !p.model_id.eq_ignore_ascii_case("GM5HG0A"));
+        assert_eq!(gm5hg0a_profile(&profiles), None);
+        profiles[0].model_id = " gm5hg0a ".into();
+        profiles[0].is_inferred = true;
+        assert_eq!(gm5hg0a_profile(&profiles), None);
+        profiles[0].is_inferred = false;
+        assert_eq!(gm5hg0a_profile(&profiles), Some(0));
+    }
+
+    #[test]
     fn test_builtin_profiles_has_ptl() {
         let profiles = get_builtin_profiles();
         let ptl = profiles.iter().find(|p| p.model_id.contains("XxPTL"));
@@ -1376,6 +1433,11 @@ mod tests {
     #[test]
     fn test_sync_preserves_user_alias_and_presets() {
         let mut profiles = get_builtin_profiles();
+        // This test needs a matching profile even on a board without a built-in entry.
+        if let Some(board) = get_baseboard_product() {
+            profiles[0].model_id = board;
+            profiles[0].is_inferred = false;
+        }
         profiles[0].alias = "🎮耀妹16熟了，就喊你来🚀".to_string();
         profiles[0].presets = Some(ModelPresets {
             office: PowerPreset { pl1: 30, pl2: 35, pl4: 60, temp_offset: 20 },
