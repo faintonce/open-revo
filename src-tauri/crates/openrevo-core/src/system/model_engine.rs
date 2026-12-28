@@ -260,10 +260,12 @@ pub fn extract_brand_token(s: &str) -> Option<&'static str> {
 
 // GM5HG0A (RTX 4060) shares EC ProjectID 25 and the Yilong brand with
 // GM5HG7A (RTX 4070). Neither field identifies the calibration.
-fn gm5hg0a_profile(profiles: &[ModelProfile]) -> Option<usize> {
-    profiles.iter().position(|p| {
-        !p.is_inferred && p.model_id.trim().eq_ignore_ascii_case("GM5HG0A")
-    })
+fn requires_gm5hg0a_profile(board: &str, product: &str) -> bool {
+    let board = board.trim();
+    board.eq_ignore_ascii_case("GM5HG0A")
+        || ((board.is_empty() || board.eq_ignore_ascii_case("UNKNOWN"))
+            && product.split(|c: char| !c.is_ascii_alphanumeric() && c != '-')
+                .any(|token| token.eq_ignore_ascii_case("GM5HG0A")))
 }
 
 fn clear_stale_selection(profiles: &mut [ModelProfile]) -> bool {
@@ -275,16 +277,24 @@ fn clear_stale_selection(profiles: &mut [ModelProfile]) -> bool {
     changed
 }
 
-/// Identifies the current machine's profile, ensures mine: true is set on it (and mine: false on all others),
-/// populates display_name with the full device name, initializes alias if empty, and ensures mine: true is always at Index 0.
+/// Keep the active profile first when available. An unmatched GM5HG0A has no active profile.
 /// Returns true if any modification was made (meaning file should be saved).
 pub fn sync_active_machine_profile(profiles: &mut Vec<ModelProfile>) -> bool {
     let board = get_baseboard_product().unwrap_or_else(|| "UNKNOWN".to_string());
-    let clean_board = board.trim().to_uppercase();
     let ec_pid = crate::driver::wmi_ec::wmi_read_ec(crate::driver::wmi_ec::ADDR_PROJECT_ID).unwrap_or(0);
     let reg_bios_pid = read_registry_bios_project_id();
     let full_device_name = get_device_full_name();
+    sync_for_machine(profiles, board, full_device_name, reg_bios_pid, ec_pid)
+}
 
+fn sync_for_machine(
+    profiles: &mut Vec<ModelProfile>,
+    board: String,
+    full_device_name: String,
+    reg_bios_pid: Option<String>,
+    ec_pid: u8,
+) -> bool {
+    let clean_board = board.trim().to_uppercase();
     let current_brand = extract_brand_token(&clean_board)
         .or_else(|| extract_brand_token(&full_device_name));
 
@@ -396,8 +406,13 @@ pub fn sync_active_machine_profile(profiles: &mut Vec<ModelProfile>) -> bool {
 
     // A stale mine flag or a rewritten display name can also select a
     // sibling profile. Check the original ID before mutating any profile.
-    if clean_board == "GM5HG0A" {
-        matched_idx = gm5hg0a_profile(profiles);
+    if requires_gm5hg0a_profile(&clean_board, &full_device_name) {
+        // Product text alone can rule out the 4070 but cannot authorize a preset.
+        matched_idx = profiles.iter().position(|p| {
+            clean_board == "GM5HG0A"
+                && !p.is_inferred
+                && p.model_id.trim().eq_ignore_ascii_case("GM5HG0A")
+        });
         if matched_idx.is_none() {
             return clear_stale_selection(profiles);
         }
@@ -608,7 +623,7 @@ pub fn sync_active_machine_profile(profiles: &mut Vec<ModelProfile>) -> bool {
     changed
 }
 
-/// Retrieve the active machine profile (guaranteed to be mine: true at index 0)
+/// Retrieve the active machine profile, if any.
 pub fn get_active_profile() -> Option<ModelProfile> {
     let profiles = load_model_profiles();
     profiles.into_iter().find(|p| p.mine)
@@ -651,7 +666,7 @@ pub fn invalidate_model_profiles_cache() {
     invalidate_lighting_contract_cache();
 }
 
-/// Load model profiles from %APPDATA%\OpenRevo\models.json (creates file if missing, keeps mine: true at index 0)
+/// Load and synchronize model profiles from %APPDATA%\OpenRevo\models.json.
 pub fn load_model_profiles() -> Vec<ModelProfile> {
     let path = get_models_file_path();
     // Cache hit: reuse the synchronized list as long as models.json has not been touched.
@@ -1160,13 +1175,13 @@ pub struct ModelMatchResult {
 }
 
 /// Perform multi-signal cross validation to determine machine profile:
-/// Loads models.json (which guarantees Index 0 is mine: true) and returns the active profile.
+/// Return the synchronized active profile or an inferred fallback.
 pub fn detect_model_profile() -> ModelMatchResult {
     let board = get_baseboard_product().unwrap_or_else(|| "UNKNOWN".to_string());
     let ec_pid = crate::driver::wmi_ec::wmi_read_ec(crate::driver::wmi_ec::ADDR_PROJECT_ID).unwrap_or(0);
     let reg_bios_pid = read_registry_bios_project_id();
 
-    // load_model_profiles ensures that mine: true is at index 0 and synced!
+    // When present, the active profile is first.
     let profiles = load_model_profiles();
 
     if let Some(mine) = profiles.first() {
@@ -1186,7 +1201,7 @@ pub fn detect_model_profile() -> ModelMatchResult {
     let cpu_brand = crate::system::cpu_monitor::get_cached_cpu_brand();
     let gpu_name = crate::driver::gpu_bridge::get_gpu_name_cached();
     let mut inferred = synthesize_hardware_profile(&cpu_brand, &gpu_name);
-    let unmatched_4060 = board.trim().eq_ignore_ascii_case("GM5HG0A");
+    let unmatched_4060 = requires_gm5hg0a_profile(&board, &get_device_full_name());
     let is_unadapted = unmatched_4060
         || crate::hal::platform_probe::get_platform_channel() == crate::hal::platform_probe::PlatformChannelKind::Unknown;
     if is_unadapted {
@@ -1365,23 +1380,77 @@ mod tests {
         p.display_name = "Yilong15Pro Series GM5HG0A".into();
         p.alias = "saved alias".into();
         let mut profiles = vec![p];
-        assert_eq!(gm5hg0a_profile(&profiles), None);
-        assert!(clear_stale_selection(&mut profiles));
-        assert!(!clear_stale_selection(&mut profiles));
-        assert_eq!(profiles[0].alias, "saved alias");
-        assert!(profiles[0].presets.is_some());
+        let sync = |list: &mut Vec<ModelProfile>| {
+            sync_for_machine(list, "GM5HG0A".into(), "Yilong15Pro Series GM5HG0A".into(), None, 25)
+        };
+        let mut expected = profiles.clone();
+        expected[0].mine = false;
+        assert!(sync(&mut profiles));
+        let json = serde_json::to_string(&profiles).unwrap();
+        let mut reloaded = serde_json::from_str(&json).unwrap();
+        assert!(!sync(&mut reloaded));
+        assert_eq!(serde_json::to_string(&reloaded).unwrap(), serde_json::to_string(&expected).unwrap());
     }
 
     #[test]
-    fn gm5hg0a_accepts_only_an_exact_non_inferred_profile() {
+    fn gm5hg0a_fresh_install_does_not_select_shared_project_id() {
+        for board in ["GM5HG0A", " gm5hg0a ", "UNKNOWN", ""] {
+            let mut profiles = get_builtin_profiles();
+            profiles.retain(|p| !p.model_id.eq_ignore_ascii_case("GM5HG0A"));
+            for p in &mut profiles { p.mine = false; }
+            let count = profiles.len();
+            assert!(!sync_for_machine(
+                &mut profiles, board.into(), "Yilong15Pro Series (GM5HG0A)".into(), None, 25,
+            ));
+            assert_eq!(profiles.len(), count);
+            assert!(!profiles.iter().any(|p| p.mine));
+        }
+    }
+
+    #[test]
+    fn gm5hg0a_rejects_inferred_profile_and_colliding_bios_id() {
         let mut profiles = get_builtin_profiles();
-        profiles.retain(|p| !p.model_id.eq_ignore_ascii_case("GM5HG0A"));
-        assert_eq!(gm5hg0a_profile(&profiles), None);
-        profiles[0].model_id = " gm5hg0a ".into();
-        profiles[0].is_inferred = true;
-        assert_eq!(gm5hg0a_profile(&profiles), None);
-        profiles[0].is_inferred = false;
-        assert_eq!(gm5hg0a_profile(&profiles), Some(0));
+        profiles.retain(|p| p.model_id == "GM5HG7A");
+        profiles[0].bios_project_id = "SHARED".into();
+        let mut placeholder = profiles[0].clone();
+        placeholder.model_id = "GM5HG0A".into();
+        placeholder.is_inferred = true;
+        placeholder.mine = true;
+        profiles.push(placeholder);
+        assert!(sync_for_machine(
+            &mut profiles, "GM5HG0A".into(), "Yilong15Pro".into(), Some("shared".into()), 25,
+        ));
+        assert!(!profiles.iter().any(|p| p.mine));
+        assert!(!requires_gm5hg0a_profile("GM5HG7A", "Yilong15Pro Series GM5HG7A"));
+        assert!(!requires_gm5hg0a_profile("UNKNOWN", "Yilong15Pro GM5HG0A-rev2"));
+    }
+
+    #[test]
+    fn gm5hg0a_guard_does_not_intercept_other_builtin_boards() {
+        let profiles = get_builtin_profiles();
+        assert!(profiles.iter().any(|p| p.model_id == "GM5HG7A"));
+        for p in profiles.iter().filter(|p| !p.model_id.eq_ignore_ascii_case("GM5HG0A")) {
+            assert!(!requires_gm5hg0a_profile(&p.model_id, &p.display_name), "{}", p.model_id);
+        }
+    }
+
+    #[test]
+    fn gm5hg0a_explicit_profile_wins_over_cached_sibling() {
+        let mut profiles = get_builtin_profiles();
+        profiles.retain(|p| p.model_id == "GM5HG7A");
+        profiles[0].mine = true;
+        let mut exact = profiles[0].clone();
+        exact.mine = false;
+        exact.presets = None;
+        exact.factory_specs = None;
+        exact.model_id = "gm5hg0a".into();
+        profiles.push(exact);
+        assert!(sync_for_machine(
+            &mut profiles, "GM5HG0A".into(), "Yilong15Pro Series GM5HG0A".into(), None, 25,
+        ));
+        assert!(profiles[0].mine);
+        assert_eq!(profiles[0].model_id, "gm5hg0a");
+        assert!(!profiles[1].mine);
     }
 
     #[test]
@@ -1433,20 +1502,21 @@ mod tests {
     #[test]
     fn test_sync_preserves_user_alias_and_presets() {
         let mut profiles = get_builtin_profiles();
-        // This test needs a matching profile even on a board without a built-in entry.
-        if let Some(board) = get_baseboard_product() {
-            profiles[0].model_id = board;
-            profiles[0].is_inferred = false;
-        }
-        profiles[0].alias = "🎮耀妹16熟了，就喊你来🚀".to_string();
-        profiles[0].presets = Some(ModelPresets {
+        for p in &mut profiles { p.mine = false; }
+        let target = profiles.iter_mut().find(|p| p.model_id == "GM5HG7A").unwrap();
+        target.alias = "🎮耀妹16熟了，就喊你来🚀".to_string();
+        target.presets = Some(ModelPresets {
             office: PowerPreset { pl1: 30, pl2: 35, pl4: 60, temp_offset: 20 },
             balanced: PowerPreset { pl1: 65, pl2: 70, pl4: 90, temp_offset: 10 },
             turbo: PowerPreset { pl1: 150, pl2: 160, pl4: 180, temp_offset: 5 },
         });
 
-        sync_active_machine_profile(&mut profiles);
+        sync_for_machine(
+            &mut profiles, "GM5HG7A".into(), "Yilong15Pro Series GM5HG7A".into(), None, 25,
+        );
 
+        assert_eq!(profiles[0].model_id, "GM5HG7A");
+        assert_eq!(profiles.iter().filter(|p| p.mine).count(), 1);
         assert_eq!(profiles[0].alias, "🎮耀妹16熟了，就喊你来🚀");
         assert!(profiles[0].mine);
         let presets = profiles[0].presets.as_ref().unwrap();
