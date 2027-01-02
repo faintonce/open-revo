@@ -51,7 +51,8 @@
     "touchpad_on": "Touchpad Enabled",
     "touchpad_off": "Touchpad Disabled",
     "display_flipped": "Display Flipped",
-    "display_normal": "Display Restored"
+    "display_normal": "Display Restored",
+    "safety_warning_oc": "Unclean shutdown detected — please check OC settings"
   },
   "system": {
     "language_title": "Interface Language",

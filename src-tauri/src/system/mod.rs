@@ -1,4 +1,5 @@
 pub mod autostart;
+pub mod abnormal_shutdown;
 pub mod config;
 pub mod display;
 pub mod hooks;

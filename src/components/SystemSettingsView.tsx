@@ -100,7 +100,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
         const mem = Number(cfg.gpu_oc_mem_mhz);
         setGpuOcDefaults({
           core: Number.isFinite(core) && core >= 0 ? core : 105,
-          mem: Number.isFinite(mem) && mem >= 0 ? mem : 0,
+          mem: Number.isFinite(mem) && mem >= 0 ? mem : 250,
         });
       })
       .catch(() => { });

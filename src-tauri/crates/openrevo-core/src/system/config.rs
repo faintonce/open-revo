@@ -14,6 +14,11 @@ pub struct AppConfig {
     pub power_mode_ac: u8,        // 1: Office, 2: Balance, 3: Beast, 4: Custom (Preferred mode on AC power)
     #[serde(default = "default_power_mode_battery")]
     pub power_mode_battery: u8,   // 1: Office, 2: Balance (Preferred mode on Battery power)
+    /// Latest Kernel-Boot event record handled by abnormal-shutdown recovery.
+    #[serde(default)]
+    pub last_recovered_kernel_boot_event_id: u64,
+    #[serde(default)]
+    pub abnormal_shutdown_warning_pending: bool,
     #[serde(default)]
     pub fan_boost: bool,          // true / false
     #[serde(default = "default_battery_limit")]
@@ -296,7 +301,7 @@ fn default_gpu_offset_step() -> u32 { 5 }
 fn default_gpu_core_offset_max() -> i32 { 250 }
 fn default_gpu_mem_offset_max() -> i32 { 1000 }
 fn default_gpu_oc_core_mhz() -> i32 { 105 }
-fn default_gpu_oc_mem_mhz() -> i32 { 0 }
+fn default_gpu_oc_mem_mhz() -> i32 { 250 }
 
 fn default_cpu_temp_target_min() -> u8 { 85 }
 fn default_cpu_temp_target_max() -> u8 { 95 }
@@ -454,6 +459,8 @@ impl Default for AppConfig {
             power_mode: 2,          // Default Balance
             power_mode_ac: 3,       // Default Beast on AC
             power_mode_battery: 2,  // Default Balance on Battery
+            last_recovered_kernel_boot_event_id: 0,
+            abnormal_shutdown_warning_pending: false,
             fan_boost: false,
             battery_limit: 80,      // Default 80% battery protection
             win_key_locked: false,
@@ -1286,7 +1293,12 @@ fn read_config_document(path: &std::path::Path) -> Result<Option<(AppConfig, boo
     let mut migrate = fields.remove("hardware_snapshot").is_some();
     migrate |= fields.remove("custom_profile").is_some();
     migrate |= ["gpu_core_offset_max", "gpu_mem_offset_max", "gpu_offset_step"].iter().any(|key| !fields.contains_key(*key));
-    let cfg = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    let mut cfg: AppConfig = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    // Treat the old +105/+500 pair as the legacy quick OC default.
+    if cfg.gpu_oc_core_mhz == 105 && cfg.gpu_oc_mem_mhz == 500 {
+        cfg.gpu_oc_mem_mhz = default_gpu_oc_mem_mhz();
+        migrate = true;
+    }
     Ok(Some((cfg, migrate)))
 }
 
@@ -1305,11 +1317,6 @@ fn load_config_from_disk() -> AppConfig {
                 cfg.power_mode_ac = 4;
             }
             if cfg.power_mode_battery == 0 { cfg.power_mode_battery = if cfg.power_mode == 1 { 1 } else { 2 }; }
-            // Safety Guard: The legacy buggy default for gpu_oc_mem_mhz was 500 MHz, which caused
-            // GPU artifacting and crash on normal memory chips. Auto-heal legacy 500 back to 0 MHz.
-            if cfg.gpu_oc_mem_mhz == 500 {
-                cfg.gpu_oc_mem_mhz = 0;
-            }
             let profiles = list_profiles();
             if let Some(active) = profiles.iter().find(|p| p.id == cfg.active_profile_id).or_else(|| profiles.first()) {
                 cfg.active_profile_id = active.id.clone();
@@ -1428,6 +1435,14 @@ pub fn reload_config_from_disk() -> AppConfig {
 // Existing callers retain their logging-only save contract.
 pub fn save_config(cfg: &AppConfig) {
     let _ = try_save_config(cfg);
+}
+
+/// Update only the in-memory config cache for the current process session.
+/// Used by safety recovery when persisting to disk fails (e.g. read-only or full disk)
+/// so subsequent startup restore steps cannot re-apply revoked OC/custom-mode settings.
+pub fn override_config_cache_for_session(cfg: &AppConfig) {
+    let mut guard = CONFIG_CACHE.write();
+    *guard = Some(track_snapshot(cfg.clone()));
 }
 
 /// Check if water cooler module is enabled:
@@ -1572,6 +1587,45 @@ mod regression_tests {
     use super::*;
     fn isolated_config() -> AppConfig {
         serde_json::from_value(serde_json::json!({"module_toggles": {}})).unwrap()
+    }
+
+    #[test]
+    fn quick_gpu_oc_defaults_for_missing_fields() {
+        let cfg = isolated_config();
+        assert_eq!((cfg.gpu_oc_core_mhz, cfg.gpu_oc_mem_mhz), (105, 250));
+        assert!(!cfg.turbo_oc_enabled);
+    }
+
+    #[test]
+    fn quick_gpu_oc_migrates_only_old_default_pair() {
+        let path = std::env::temp_dir().join(format!("openrevo-oc-migration-{}.json", std::process::id()));
+        for (core, mem, expected_mem, expected_migration) in [
+            (105, 500, 250, true),
+            (75, 500, 500, false),
+            (0, 500, 500, false),
+            (105, 0, 0, false),
+            (105, 250, 250, false),
+            (105, 300, 300, false),
+        ] {
+            let mut cfg = isolated_config();
+            cfg.gpu_oc_core_mhz = core;
+            cfg.gpu_oc_mem_mhz = mem;
+            cfg.turbo_oc_enabled = true;
+            fs::write(&path, serde_json::to_vec(&cfg).unwrap()).unwrap();
+
+            let (loaded, migrate) = read_config_document(&path).unwrap().unwrap();
+            assert_eq!((loaded.gpu_oc_core_mhz, loaded.gpu_oc_mem_mhz), (core, expected_mem));
+            assert_eq!(migrate, expected_migration, "offsets: {core}/{mem}");
+            assert!(loaded.turbo_oc_enabled);
+
+            if migrate {
+                fs::write(&path, serde_json::to_vec(&loaded).unwrap()).unwrap();
+                let (reloaded, migrate_again) = read_config_document(&path).unwrap().unwrap();
+                assert_eq!((reloaded.gpu_oc_core_mhz, reloaded.gpu_oc_mem_mhz), (105, 250));
+                assert!(!migrate_again);
+            }
+        }
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

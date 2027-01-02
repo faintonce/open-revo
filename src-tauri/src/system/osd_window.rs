@@ -5,10 +5,14 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 static OSD_STDIN: Mutex<Option<ChildStdin>> = Mutex::new(None);
 
-/// Ensure the native companion OSD process is spawned and acquire direct stdin handle
+/// Ensure the native companion OSD process is spawned and acquire direct stdin handle.
 pub fn ensure_companion_process() {
+    ensure_companion_process_internal(false);
+}
+
+fn ensure_companion_process_internal(force_safety_warning: bool) {
     let cfg = crate::system::config::load_config();
-    if !cfg.osd_enabled || cfg.use_classic_webview {
+    if !force_safety_warning && (!cfg.osd_enabled || cfg.use_classic_webview) {
         if cfg.use_classic_webview {
             shutdown_osd_process();
         }
@@ -67,8 +71,14 @@ pub fn ensure_companion_process() {
                         .name("osd-companion-stdout-reader".into())
                         .spawn(move || {
                             let reader = BufReader::new(stdout);
-                            for _line in reader.lines() {
-                                // Keep pipe open until companion terminates
+                            for line in reader.lines().map_while(Result::ok) {
+                                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&line) {
+                                    if val.get("ack").and_then(|v| v.as_str()) == Some("safety_warning") {
+                                        if let Some(id) = val.get("event_record_id").and_then(|v| v.as_u64()) {
+                                            crate::system::abnormal_shutdown::mark_warning_delivered(id);
+                                        }
+                                    }
+                                }
                             }
                             crate::log_info!("OSD", "OSD companion process terminated, clearing STDIN handle.");
                             if let Ok(mut g) = OSD_STDIN.lock() {
@@ -104,27 +114,28 @@ pub fn send_osd_i18n_tokens(bundle: &serde_json::Value) {
     }
 }
 
-pub fn send_osd_ipc_message(payload: serde_json::Value) {
+pub fn send_osd_ipc_message(payload: serde_json::Value) -> bool {
     let cfg = crate::system::config::load_config();
-    if !cfg.osd_enabled || cfg.use_classic_webview {
-        return;
+    let force_safety_warning = payload.get("action").and_then(|v| v.as_str()) == Some("safety_warning");
+    if !force_safety_warning && (!cfg.osd_enabled || cfg.use_classic_webview) {
+        return false;
     }
 
     let line = format!("{}\n", payload);
-    {
+    if !force_safety_warning {
         let mut last = match LAST_MESSAGE.lock() {
             Ok(g) => g,
             Err(p) => p.into_inner(),
         };
         if let Some((ref prev_msg, prev_time)) = *last {
             if prev_msg == &line && prev_time.elapsed() < std::time::Duration::from_millis(250) {
-                return;
+                return true;
             }
         }
         *last = Some((line.clone(), std::time::Instant::now()));
     }
 
-    ensure_companion_process();
+    ensure_companion_process_internal(force_safety_warning);
 
     let mut lock = match OSD_STDIN.lock() {
         Ok(l) => l,
@@ -135,11 +146,31 @@ pub fn send_osd_ipc_message(payload: serde_json::Value) {
         if let Err(e) = stdin.write_all(line.as_bytes()) {
             crate::log_error!("OSD", "Failed writing to companion stdin: {}", e);
             *lock = None; // Invalidate broken pipe
+            return false;
         } else if let Err(e) = stdin.flush() {
             crate::log_error!("OSD", "Failed flushing companion stdin: {}", e);
             *lock = None; // Invalidate broken pipe
+            return false;
         }
+        true
+    } else {
+        false
     }
+}
+
+pub fn show_abnormal_shutdown_warning(event_record_id: u64) -> bool {
+    let cfg = crate::system::config::load_config();
+    let bundle = crate::system::i18n::load_locale_bundle(&cfg.locale);
+    let text = bundle
+        .pointer("/osd/safety_warning_oc")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("Unclean shutdown detected — please check OC settings");
+    send_osd_ipc_message(serde_json::json!({
+        "action": "safety_warning",
+        "event_record_id": event_record_id,
+        "text": text,
+    }))
 }
 
 /// Explicitly shut down and terminate the OSD companion process
