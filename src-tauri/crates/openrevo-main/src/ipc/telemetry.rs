@@ -1,7 +1,26 @@
 use slint::ComponentHandle;
 use crate::MainWindow;
 
+/// 读取型号字段。缺失、空串与纯空白都视为「尚未识别」，
+/// 调用方不得用这类值覆盖已经显示的正确名称。
+fn model_name<'a>(val: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+    val.get(key)
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+}
+
 pub fn handle(action: &str, val: &serde_json::Value, ui: &MainWindow) -> bool {
+    // 型号独立成包先到：不依赖慢速遥测，首帧即可显示真名。
+    if action == "sync_identity" {
+        if let Some(cn) = model_name(val, "cpu_name") {
+            ui.set_cpu_name(cn.into());
+        }
+        if let Some(gn) = model_name(val, "gpu_name") {
+            ui.set_gpu_name(gn.into());
+        }
+        return true;
+    }
     if action != "telemetry" && action != "power_targets" {
         return false;
     }
@@ -18,7 +37,7 @@ pub fn handle(action: &str, val: &serde_json::Value, ui: &MainWindow) -> bool {
     if let Some(cu) = val.get("cpu_usage").and_then(|v| v.as_i64()) {
         ui.set_cpu_usage(cu as i32);
     }
-    if let Some(cn) = val.get("cpu_name").and_then(|v| v.as_str()) {
+    if let Some(cn) = model_name(val, "cpu_name") {
         ui.set_cpu_name(cn.into());
     }
 
@@ -34,7 +53,7 @@ pub fn handle(action: &str, val: &serde_json::Value, ui: &MainWindow) -> bool {
     if let Some(gu) = val.get("gpu_usage").and_then(|v| v.as_i64()) {
         ui.set_gpu_usage(gu as i32);
     }
-    if let Some(gn) = val.get("gpu_name").and_then(|v| v.as_str()) {
+    if let Some(gn) = model_name(val, "gpu_name") {
         ui.set_gpu_name(gn.into());
     }
 
@@ -115,5 +134,34 @@ pub fn handle(action: &str, val: &serde_json::Value, ui: &MainWindow) -> bool {
     }
 
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::model_name;
+
+    #[test]
+    fn missing_and_blank_model_names_are_rejected() {
+        for value in [
+            serde_json::json!({}),
+            serde_json::json!({"cpu_name": ""}),
+            serde_json::json!({"cpu_name": "   "}),
+            serde_json::json!({"cpu_name": null}),
+            serde_json::json!({"cpu_name": 14900}),
+        ] {
+            assert_eq!(model_name(&value, "cpu_name"), None, "{value}");
+        }
+    }
+
+    #[test]
+    fn trimmed_model_names_are_applied() {
+        let value = serde_json::json!({
+            "cpu_name": "  Intel Core i9-14900HX  ",
+            "gpu_name": "NVIDIA GeForce RTX 4090 Laptop GPU",
+        });
+        assert_eq!(model_name(&value, "cpu_name"), Some("Intel Core i9-14900HX"));
+        assert_eq!(model_name(&value, "gpu_name"), Some("NVIDIA GeForce RTX 4090 Laptop GPU"));
+        assert_eq!(model_name(&value, "unknown_key"), None);
+    }
 }
 
