@@ -51,7 +51,8 @@
     "touchpad_on": "触控板已启用",
     "touchpad_off": "触控板已禁用",
     "display_flipped": "屏幕已翻转",
-    "display_normal": "屏幕已恢复正常"
+    "display_normal": "屏幕已恢复正常",
+    "safety_warning_oc": "检测到非正常关机，请检查超频设置"
   },
   "system": {
     "language_title": "界面语言",

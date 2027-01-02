@@ -10,6 +10,7 @@ const UNEXPECTED_SHUTDOWN_EVENT_QUERY: &str = "*[System[((Provider[@Name='Micros
 struct KernelBootStatus {
     event_record_id: u64,
     last_shutdown_good: bool,
+    source: &'static str,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +19,7 @@ pub struct RecoverySummary {
     pub previous_mode: u8,
     pub resulting_mode: u8,
     pub turbo_oc_was_enabled: bool,
+    pub needs_persist: bool,
 }
 
 fn xml_element_text<'a>(xml: &'a str, tag: &str) -> Option<&'a str> {
@@ -29,13 +31,27 @@ fn xml_element_text<'a>(xml: &'a str, tag: &str) -> Option<&'a str> {
 }
 
 fn xml_data_text<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
-    let single = format!("Name='{name}'");
-    let double = format!("Name=\"{name}\"");
-    let name_at = xml.find(&single).or_else(|| xml.find(&double))?;
-    let data_at = xml[..name_at].rfind("<Data")?;
-    let value_at = data_at + xml[data_at..].find('>')? + 1;
-    let end = value_at + xml[value_at..].find("</Data>")?;
-    Some(xml[value_at..end].trim())
+    let mut search = xml;
+    while let Some(offset) = search.find("<Data") {
+        let after = &search[offset..];
+        let tag_end = after.find('>')?;
+        let tag_slice = &after[..=tag_end];
+        let name_matches = tag_slice.contains(&format!("Name='{name}'"))
+            || tag_slice.contains(&format!("Name=\"{name}\""))
+            || tag_slice.contains(&format!("Name = '{name}'"))
+            || tag_slice.contains(&format!("Name = \"{name}\""));
+        let rest = &after[tag_end + 1..];
+        if !name_matches {
+            search = rest;
+            continue;
+        }
+        if tag_slice.trim_end().ends_with("/>") {
+            return Some("");
+        }
+        let end = rest.find("</Data>")?;
+        return Some(rest[..end].trim());
+    }
+    None
 }
 
 fn xml_record_id(xml: &str) -> Option<u64> {
@@ -55,11 +71,12 @@ fn parse_kernel_boot_status(xml: &str) -> Option<KernelBootStatus> {
     Some(KernelBootStatus {
         event_record_id,
         last_shutdown_good,
+        source: "Kernel-Boot Event 20",
     })
 }
 
 fn first_event_xml(xml: &str) -> Option<&str> {
-    let start = xml.find("<Event ")?;
+    let start = xml.find("<Event ").or_else(|| xml.find("<Event>"))?;
     let close = start + xml[start..].find("</Event>")? + "</Event>".len();
     Some(&xml[start..close])
 }
@@ -115,6 +132,7 @@ fn latest_kernel_boot_status() -> Result<KernelBootStatus, String> {
             return Ok(KernelBootStatus {
                 event_record_id,
                 last_shutdown_good: false,
+                source: "Kernel-Power 41 / EventLog 6008",
             });
         }
     }
@@ -123,6 +141,7 @@ fn latest_kernel_boot_status() -> Result<KernelBootStatus, String> {
     Ok(KernelBootStatus {
         event_record_id: boot_record_id,
         last_shutdown_good: true,
+        source: "Kernel-General Event 12 (no follow-up)",
     })
 }
 
@@ -144,6 +163,7 @@ fn apply_recovery_policy(cfg: &mut AppConfig, event: KernelBootStatus) -> Option
                 previous_mode: cfg.power_mode,
                 resulting_mode: cfg.power_mode,
                 turbo_oc_was_enabled: false,
+                needs_persist: false,
             });
     }
 
@@ -176,6 +196,7 @@ fn apply_recovery_policy(cfg: &mut AppConfig, event: KernelBootStatus) -> Option
         previous_mode,
         resulting_mode,
         turbo_oc_was_enabled,
+        needs_persist: true,
     })
 }
 
@@ -198,17 +219,29 @@ pub fn recover_after_unclean_shutdown() -> Option<RecoverySummary> {
     let Some(recovery) = apply_recovery_policy(&mut cfg, event) else {
         crate::log_info!(
             "POWER_RECOVERY",
-            "Kernel-Boot Event 20: last_shutdown_good={}, record_id={}; no recovery required",
+            "{}: last_shutdown_good={}, record_id={}; no recovery required",
+            event.source,
             event.last_shutdown_good,
             event.event_record_id,
         );
         return None;
     };
 
-    crate::system::config::save_config(&cfg);
+    if recovery.needs_persist {
+        if let Err(error) = crate::system::config::try_save_config(&cfg) {
+            crate::log_error!(
+                "POWER_RECOVERY",
+                "Failed to persist recovery config (event_record_id={}): {}; enforcing in-memory session override so revoked mode/OC will not be restored",
+                recovery.event_record_id,
+                error
+            );
+            crate::system::config::override_config_cache_for_session(&cfg);
+        }
+    }
     crate::log_warn!(
         "POWER_RECOVERY",
-        "Detected unclean Windows shutdown (event_record_id={}); turbo_oc_enabled {}->false, power_mode {}->{}",
+        "Detected unclean Windows shutdown via {} (event_record_id={}); turbo_oc_enabled {}->false, power_mode {}->{}",
+        event.source,
         recovery.event_record_id,
         recovery.turbo_oc_was_enabled,
         recovery.previous_mode,
@@ -240,14 +273,16 @@ mod tests {
             parse_kernel_boot_status(GOOD_EVENT),
             Some(KernelBootStatus {
                 event_record_id: 100,
-                last_shutdown_good: true
+                last_shutdown_good: true,
+                source: "Kernel-Boot Event 20",
             })
         );
         assert_eq!(
             parse_kernel_boot_status(BAD_EVENT),
             Some(KernelBootStatus {
                 event_record_id: 101,
-                last_shutdown_good: false
+                last_shutdown_good: false,
+                source: "Kernel-Boot Event 20",
             })
         );
         assert_eq!(
@@ -256,6 +291,14 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn first_event_xml_handles_attributes_and_plain_tags() {
+        let with_ns = "<Events><Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><EventRecordID>42</EventRecordID></System></Event></Events>";
+        assert!(first_event_xml(with_ns).unwrap().starts_with("<Event xmlns="));
+        assert!(first_event_xml(GOOD_EVENT).unwrap().starts_with("<Event>"));
+        assert_eq!(xml_data_text("<Data Name='Empty' />", "Empty"), Some(""));
     }
 
     #[test]

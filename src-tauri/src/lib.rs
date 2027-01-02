@@ -478,8 +478,13 @@ fn run_slint_pure_daemon() {
     // 12. Hardware State Restore
     crate::system::power::spawn_hardware_state_restore(ec_for_restore);
     if let Some(recovery) = abnormal_shutdown_recovery {
-        if crate::system::osd_window::show_abnormal_shutdown_warning(recovery.event_record_id) {
-            crate::system::abnormal_shutdown::mark_warning_delivered(recovery.event_record_id);
+        // Pending flag is cleared only after the OSD companion ACKs display over stdout.
+        if !crate::system::osd_window::show_abnormal_shutdown_warning(recovery.event_record_id) {
+            crate::log_warn!(
+                "POWER_RECOVERY",
+                "Failed to dispatch abnormal-shutdown warning to OSD (event_record_id={}); will retry on next start",
+                recovery.event_record_id
+            );
         }
     }
 
@@ -931,8 +936,13 @@ pub fn run_tauri_runtime() {
             // Step 6.9: Restore user configuration and hardware states from last session immediately
             crate::system::power::spawn_hardware_state_restore(ec_for_restore);
             if let Some(recovery) = abnormal_shutdown_recovery {
-                if crate::system::osd_window::show_abnormal_shutdown_warning(recovery.event_record_id) {
-                    crate::system::abnormal_shutdown::mark_warning_delivered(recovery.event_record_id);
+                // Pending flag is cleared only after the OSD companion ACKs display over stdout.
+                if !crate::system::osd_window::show_abnormal_shutdown_warning(recovery.event_record_id) {
+                    crate::log_warn!(
+                        "POWER_RECOVERY",
+                        "Failed to dispatch abnormal-shutdown warning to OSD (event_record_id={}); will retry on next start",
+                        recovery.event_record_id
+                    );
                 }
             }
 

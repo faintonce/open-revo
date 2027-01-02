@@ -258,6 +258,7 @@ pub struct OsdPalette {
     pub fan: Color,
     pub enabled: Color,
     pub disabled: Color,
+    pub warning: Color,
     pub neutral: Color,
 }
 
@@ -271,6 +272,7 @@ impl Default for OsdPalette {
             fan: Color::from(RgbaColor { red: 56, green: 189, blue: 248, alpha: 255 }),
             enabled: Color::from(RgbaColor { red: 16, green: 185, blue: 129, alpha: 255 }),
             disabled: Color::from(RgbaColor { red: 239, green: 68, blue: 68, alpha: 255 }),
+            warning: Color::from(RgbaColor { red: 245, green: 158, blue: 11, alpha: 255 }),
             neutral: Color::from(RgbaColor { red: 148, green: 163, blue: 184, alpha: 255 }),
         }
     }
@@ -402,15 +404,29 @@ pub fn handle_ipc_message(
 
     match action {
         "safety_warning" => {
-            let message = val.get("text").and_then(|v| v.as_str())
-                .unwrap_or("检测到非正常关机，请检查超频设置")
-                .to_string();
+            let event_record_id = val.get("event_record_id").and_then(|v| v.as_u64());
+            let fallback = osd_tr("safety_warning_oc", "Unclean shutdown detected — please check OC settings");
+            let message = val
+                .get("text")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .map(str::to_string)
+                .unwrap_or(fallback);
             let gen = HIDE_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = weak.upgrade() {
-                    let hwnd_snap = *hwnd_cloned.lock().unwrap();
+                    let hwnd_snap = hwnd_cloned.lock().ok().and_then(|g| *g);
                     reveal_osd_window(hwnd_snap);
                     show_safety_warning_internal(&ui, &message);
+                    if let Some(id) = event_record_id {
+                        use std::io::Write;
+                        let ack = serde_json::json!({
+                            "ack": "safety_warning",
+                            "event_record_id": id,
+                        });
+                        let _ = writeln!(std::io::stdout(), "{}", ack);
+                        let _ = std::io::stdout().flush();
+                    }
                     schedule_auto_hide_after_internal(&ui, hwnd_cloned.clone(), gen, Duration::from_secs(8));
                 }
             });
@@ -553,6 +569,9 @@ pub fn handle_ipc_message(
                         if let Some(c) = tokens.get("accent_fan").and_then(|v| v.as_str()).and_then(parse_hex_color) {
                             pal.fan = c;
                         }
+                        if let Some(c) = tokens.get("accent_gold").and_then(|v| v.as_str()).and_then(parse_hex_color) {
+                            pal.warning = c;
+                        }
                         if let Some(c) = tokens.get("text_muted").and_then(|v| v.as_str()).and_then(parse_hex_color) {
                             pal.neutral = c;
                         }
@@ -608,7 +627,7 @@ pub fn handle_ipc_message(
 
 
 fn show_safety_warning_internal(ui: &OsdWindow, message: &str) {
-    let color = Color::from_rgb_u8(245, 158, 11);
+    let color = current_palette().warning;
     ui.set_is_warning(true);
     ui.set_mode_title(message.into());
     ui.set_icon_symbol("⚠".into());

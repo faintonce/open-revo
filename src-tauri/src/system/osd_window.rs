@@ -13,7 +13,7 @@ pub fn ensure_companion_process() {
 fn ensure_companion_process_internal(force_safety_warning: bool) {
     let cfg = crate::system::config::load_config();
     if !force_safety_warning && (!cfg.osd_enabled || cfg.use_classic_webview) {
-        if cfg.use_classic_webview && !force_safety_warning {
+        if cfg.use_classic_webview {
             shutdown_osd_process();
         }
         return;
@@ -71,8 +71,14 @@ fn ensure_companion_process_internal(force_safety_warning: bool) {
                         .name("osd-companion-stdout-reader".into())
                         .spawn(move || {
                             let reader = BufReader::new(stdout);
-                            for _line in reader.lines() {
-                                // Keep pipe open until companion terminates
+                            for line in reader.lines().map_while(Result::ok) {
+                                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&line) {
+                                    if val.get("ack").and_then(|v| v.as_str()) == Some("safety_warning") {
+                                        if let Some(id) = val.get("event_record_id").and_then(|v| v.as_u64()) {
+                                            crate::system::abnormal_shutdown::mark_warning_delivered(id);
+                                        }
+                                    }
+                                }
                             }
                             crate::log_info!("OSD", "OSD companion process terminated, clearing STDIN handle.");
                             if let Ok(mut g) = OSD_STDIN.lock() {
@@ -116,7 +122,7 @@ pub fn send_osd_ipc_message(payload: serde_json::Value) -> bool {
     }
 
     let line = format!("{}\n", payload);
-    {
+    if !force_safety_warning {
         let mut last = match LAST_MESSAGE.lock() {
             Ok(g) => g,
             Err(p) => p.into_inner(),
@@ -153,10 +159,17 @@ pub fn send_osd_ipc_message(payload: serde_json::Value) -> bool {
 }
 
 pub fn show_abnormal_shutdown_warning(event_record_id: u64) -> bool {
+    let cfg = crate::system::config::load_config();
+    let bundle = crate::system::i18n::load_locale_bundle(&cfg.locale);
+    let text = bundle
+        .pointer("/osd/safety_warning_oc")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("Unclean shutdown detected — please check OC settings");
     send_osd_ipc_message(serde_json::json!({
         "action": "safety_warning",
         "event_record_id": event_record_id,
-        "text": "检测到非正常关机，请检查超频设置",
+        "text": text,
     }))
 }
 

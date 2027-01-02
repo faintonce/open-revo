@@ -1430,6 +1430,14 @@ pub fn save_config(cfg: &AppConfig) {
     let _ = try_save_config(cfg);
 }
 
+/// Update only the in-memory config cache for the current process session.
+/// Used by safety recovery when persisting to disk fails (e.g. read-only or full disk)
+/// so subsequent startup restore steps cannot re-apply revoked OC/custom-mode settings.
+pub fn override_config_cache_for_session(cfg: &AppConfig) {
+    let mut guard = CONFIG_CACHE.write();
+    *guard = Some(track_snapshot(cfg.clone()));
+}
+
 /// Check if water cooler module is enabled:
 /// 1. Prioritizes explicit user configuration in module_toggles or config.json
 /// 2. If Windows already has a paired water cooler, naturally self-heals and enables
