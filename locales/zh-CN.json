@@ -800,6 +800,8 @@
     "sleep_auto_office": "睡眠时自动进入办公模式",
     "sleep_auto_office_desc": "合盖前自动降频限功耗 · 防狂暴模式带热入睡",
     "sleep_guard_title": "智能睡眠守护 / 背包防烫模式 (Anti-Overheat Sleep Guard)",
+    "source_ac": "插电时",
+    "source_dc": "离电时",
     "recommend_all_on": "推荐全开",
     "sleep_guard_desc": "封杀 Windows 现代待机后台偷跑；杜绝密闭背包发烫、电池偷耗以及合盖睡死黑屏无法唤醒。",
     "sleep_disconnect_net": "待机断开网络连接",

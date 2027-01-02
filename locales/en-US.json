@@ -800,6 +800,8 @@
     "sleep_auto_office": "Auto Office Mode on Sleep",
     "sleep_auto_office_desc": "Switch to Office mode before sleep to prevent overheating",
     "sleep_guard_title": "Anti-Overheat Sleep Guard",
+    "source_ac": "Plugged in",
+    "source_dc": "On battery",
     "recommend_all_on": "Recommended",
     "sleep_guard_desc": "Prevents Modern Standby background wakeups and overheating in bags.",
     "sleep_disconnect_net": "Disconnect Network in Standby",
