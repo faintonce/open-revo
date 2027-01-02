@@ -73,7 +73,7 @@ export component DashboardHeader inherits Rectangle {
                         border-radius: AppTheme.radius_xs;
                         background: root.oem_installed && root.oem_running
                             ? AppTheme.accent_gold.transparentize(85%)
-                            : (t_oem.has-hover ? AppTheme.surface_card_hover : AppTheme.surface_pill);
+                            : (root.oem_installed && t_oem.has-hover ? AppTheme.surface_card_hover : AppTheme.surface_pill);
                         border-width: 1px;
                         border-color: root.oem_installed && root.oem_running
                             ? AppTheme.accent_gold.transparentize(65%)
@@ -81,7 +81,7 @@ export component DashboardHeader inherits Rectangle {
 
                         t_oem := TouchArea {
                             enabled: root.oem_installed;
-                            mouse-cursor: pointer;
+                            mouse-cursor: root.oem_installed ? pointer : default;
                             clicked => { root.toggle_oem(); }
                         }
 
