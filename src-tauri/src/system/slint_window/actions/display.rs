@@ -47,12 +47,23 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
             let unlock = val.get("unlock").and_then(|v| v.as_bool()).unwrap_or(false);
             let mut cfg = crate::system::config::load_config();
             cfg.allow_experimental_igpu_only = unlock;
-            crate::system::config::save_config(&cfg);
-            crate::log_warn!(
-                "GPU_SECURITY",
-                "Slint UI toggled experimental iGPU unlock to {} (user accepted the risk)",
-                unlock
-            );
+            match crate::system::config::try_save_config(&cfg) {
+                Ok(()) => {
+                    crate::log_warn!(
+                        "GPU_SECURITY",
+                        "Slint UI toggled experimental iGPU unlock to {} (user accepted the risk)",
+                        unlock
+                    );
+                }
+                Err(err) => {
+                    crate::log_error!(
+                        "GPU_SECURITY",
+                        "Slint UI failed to persist experimental iGPU unlock={}: {}",
+                        unlock,
+                        err
+                    );
+                }
+            }
             sync_slint_display_state();
             true
         }

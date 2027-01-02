@@ -447,7 +447,7 @@ export component MuxSwitchCard inherits Rectangle {
                             HorizontalLayout {
                                 padding-left: 6px;
                                 padding-right: 6px;
-                                spacing: 3px;
+                                spacing: 4px;
                                 Image {
                                     source: @image-url("../../assets/icons/lock.svg");
                                     width: 10px;
@@ -460,6 +460,12 @@ export component MuxSwitchCard inherits Rectangle {
                                     font-size: 9px;
                                     font-weight: 700;
                                     color: AppTheme.accent_gold;
+                                    vertical-alignment: center;
+                                }
+                                if root.can_unlock_igpu: Text {
+                                    text: "·";
+                                    font-size: 9px;
+                                    color: AppTheme.accent_gold.transparentize(35%);
                                     vertical-alignment: center;
                                 }
                                 if root.can_unlock_igpu: Text {

@@ -17,6 +17,7 @@ export component SystemSwitchesCard inherits Rectangle {
 
     // 核显模式解锁（与显卡页的锁定徽标共用同一个配置开关）
     in-out property <bool> user_unlocked: false;
+    in-out property <bool> can_experimental_igpu_unlock: false;
     callback toggle_igpu_unlock(bool);
 
     // 4. Wake Window Mode ("remember" | "mini" | "full")
@@ -461,7 +462,10 @@ export component SystemSwitchesCard inherits Rectangle {
         // =====================================================================
         // Row 2.5: 核显模式解锁 (iGPU Only Unlock)
         // =====================================================================
-        HorizontalLayout {
+        // 仅在硬件真能执行极客解锁时显示；已解锁过则保留入口以便随时回锁。
+        if root.can_experimental_igpu_unlock || root.user_unlocked: Rectangle { height: 1px; background: AppTheme.border_subtle; }
+
+        if root.can_experimental_igpu_unlock || root.user_unlocked: HorizontalLayout {
             alignment: space-between;
             VerticalLayout {
                 spacing: 2px;

@@ -168,6 +168,7 @@ export component FullDashboard inherits Rectangle {
     in-out property <bool> is_tri_mode: true;
     in-out property <bool> is_safety_locked: false;
     in-out property <bool> user_unlocked: false;
+    in-out property <bool> can_experimental_igpu_unlock: false;
     in-out property <bool> is_intel: true;
     in-out property <string> igpu_lock_reason: "";
     in-out property <int> brightness: 76;
@@ -973,6 +974,7 @@ export component FullDashboard inherits Rectangle {
                 is_thin_and_light: root.is_thin_and_light;
                 igpu_lock_reason: root.igpu_lock_reason;
                 user_unlocked: root.user_unlocked;
+                can_experimental_igpu_unlock: root.can_experimental_igpu_unlock;
                 unlock_igpu(unlock) => { root.unlock_igpu(unlock); }
                 gpu_name: root.gpu_name;
                 cpu_name: root.cpu_name;
@@ -1310,6 +1312,7 @@ export component FullDashboard inherits Rectangle {
 
                 unlock_battery_limit: root.unlock_battery_limit;
                 user_unlocked: root.user_unlocked;
+                can_experimental_igpu_unlock: root.can_experimental_igpu_unlock;
                 igpu_lock_reason: root.igpu_lock_reason;
                 toggle_igpu_unlock(en) => { root.unlock_igpu(en); }
                 show_unlock_battery_confirm <=> root.show_unlock_battery_confirm;

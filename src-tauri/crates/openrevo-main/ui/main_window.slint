@@ -36,6 +36,7 @@ export component MainWindow inherits Window {
     in-out property <bool> is_tri_mode: true;
     in-out property <bool> is_safety_locked: false;
     in-out property <bool> user_unlocked: false;
+    in-out property <bool> can_experimental_igpu_unlock: false;
     in-out property <bool> is_intel: true;
     in-out property <string> igpu_lock_reason: "";
     in-out property <int> refresh_rate: 240;    // 60, 144, 240
@@ -735,6 +736,7 @@ export component MainWindow inherits Window {
         height: 100%;
 
         user_unlocked: root.user_unlocked;
+        can_experimental_igpu_unlock: root.can_experimental_igpu_unlock;
         unlock_igpu(unlock) => { root.unlock_igpu(unlock); }
 
         redraw_tick: root.redraw_tick;

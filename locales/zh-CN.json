@@ -512,7 +512,6 @@
     "hybrid_short": "混合输出",
     "dual_lock_badge": "双模保护锁定",
     "unlock_badge_hint": "点击解锁",
-    "unlocked_badge": "极客解锁已开",
     "unlock_title": "解锁核显模式（免责）",
     "relock_title": "恢复双模安全保护锁定",
     "unlock_reason_fallback": "当前模具被判为双显双模硬件架构，没有物理纯核显供电旁路。解锁后仅放开界面限制，写入仍有硬件闸门，最坏情况会导致开机黑屏。",

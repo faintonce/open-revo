@@ -512,7 +512,6 @@
     "hybrid_short": "Hybrid",
     "dual_lock_badge": "Safety Locked",
     "unlock_badge_hint": "Click to unlock",
-    "unlocked_badge": "Geek unlock ON",
     "unlock_title": "Unlock iGPU-only mode (at your own risk)",
     "relock_title": "Restore dual-mode safety lock",
     "unlock_reason_fallback": "This chassis is treated as dual-mode: there is no physical iGPU-only power path. Unlocking only removes the UI restriction; the hardware guard still applies and a bad write can leave the machine with a black screen.",

@@ -12,27 +12,27 @@ export component IgpuUnlockModal inherits Rectangle {
     callback cancel();
     callback confirm(bool);
 
-    background: #00000080;
+    background: AppTheme.bg_root.transparentize(50%);
     TouchArea { }
 
     Rectangle {
-        width: 470px;
-        height: root.unlocking ? 292px : 208px;
+        width: Math.min(parent.width - 32px, 470px);
+        // 高度由内容决定，确保 EN/RU 多行说明与勾选文本不会被裁切或重叠
+        height: card_layout.preferred-height;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        background: AppTheme.is_light ? #ffffff : AppTheme.surface_card;
+        background: AppTheme.surface_card;
         border-radius: 10px;
         border-width: 1px;
         border-color: root.unlocking ? AppTheme.accent_gold : AppTheme.accent_active;
-        clip: true;
 
-        VerticalLayout {
+        card_layout := VerticalLayout {
             padding: 18px;
             spacing: 12px;
 
             // 标题
             HorizontalLayout {
-                height: 22px;
+                min-height: 22px;
                 spacing: 10px;
                 VerticalLayout {
                     alignment: center;
@@ -48,6 +48,7 @@ export component IgpuUnlockModal inherits Rectangle {
                     font-size: 14px;
                     font-weight: 800;
                     color: AppTheme.text_primary;
+                    wrap: word-wrap;
                     vertical-alignment: center;
                 }
             }
@@ -58,7 +59,6 @@ export component IgpuUnlockModal inherits Rectangle {
                 font-size: 11px;
                 color: AppTheme.text_secondary;
                 wrap: word-wrap;
-                height: 44px;
             }
 
             // 风险确认（仅解锁时出现）：只有勾选框，勾上以后用对勾表示，不铺底色
@@ -66,7 +66,6 @@ export component IgpuUnlockModal inherits Rectangle {
                 spacing: 6px;
 
                 HorizontalLayout {
-                    height: 30px;
                     spacing: 8px;
 
                     VerticalLayout {
@@ -101,7 +100,6 @@ export component IgpuUnlockModal inherits Rectangle {
                         font-size: 10.5px;
                         color: AppTheme.text_secondary;
                         wrap: word-wrap;
-                        vertical-stretch: 1;
 
                         check_label := TouchArea {
                             mouse-cursor: pointer;

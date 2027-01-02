@@ -75,6 +75,8 @@ pub struct GpuCapabilities {
     #[serde(default)]
     pub user_unlocked: bool,
     #[serde(default)]
+    pub can_experimental_igpu_unlock: bool,
+    #[serde(default)]
     pub supports_hotswitch: bool,
     #[serde(default)]
     pub acpi_igpu_active: bool,
@@ -618,6 +620,7 @@ pub fn probe_gpu_capabilities() -> GpuCapabilities {
             gpu_name: gpu_name.clone(),
             is_safety_locked: false,
             user_unlocked: false,
+            can_experimental_igpu_unlock: false,
             supports_hotswitch: false,
             acpi_igpu_active: false,
         };
@@ -640,6 +643,7 @@ pub fn probe_gpu_capabilities() -> GpuCapabilities {
                 gpu_name: gpu_name.clone(),
                 is_safety_locked: false,
                 user_unlocked: false,
+                can_experimental_igpu_unlock: false,
                 supports_hotswitch: false,
                 acpi_igpu_active: false,
             };
@@ -669,6 +673,8 @@ pub fn probe_gpu_capabilities() -> GpuCapabilities {
                 gpu_name: gpu_name.clone(),
                 is_safety_locked: true,
                 user_unlocked: allow_geek,
+                // Declarative dual-mode driver rejects "igpu" unconditionally in write_gpu_mode().
+                can_experimental_igpu_unlock: false,
                 supports_hotswitch: false,
                 acpi_igpu_active: false,
             };
@@ -725,6 +731,7 @@ pub fn evaluate_gpu_capabilities(
             gpu_name: gpu_name.to_string(),
             is_safety_locked: false,
             user_unlocked: false,
+            can_experimental_igpu_unlock: false,
             supports_hotswitch: false,
             acpi_igpu_active: false,
         };
@@ -752,6 +759,7 @@ pub fn evaluate_gpu_capabilities(
             gpu_name: gpu_name.to_string(),
             is_safety_locked: true,
             user_unlocked: false,
+            can_experimental_igpu_unlock: false,
             supports_hotswitch: false,
             acpi_igpu_active: false,
         };
@@ -774,6 +782,7 @@ pub fn evaluate_gpu_capabilities(
             gpu_name: gpu_name.to_string(),
             is_safety_locked: true,
             user_unlocked: false,
+            can_experimental_igpu_unlock: false,
             supports_hotswitch: false,
             acpi_igpu_active: false,
         };
@@ -802,6 +811,7 @@ pub fn evaluate_gpu_capabilities(
                 gpu_name: gpu_name.to_string(),
                 is_safety_locked: true,
                 user_unlocked: true,
+                can_experimental_igpu_unlock: true,
                 supports_hotswitch: false,
                 acpi_igpu_active: false,
             };
@@ -828,6 +838,7 @@ pub fn evaluate_gpu_capabilities(
             gpu_name: gpu_name.to_string(),
             is_safety_locked: true,
             user_unlocked: false,
+            can_experimental_igpu_unlock: true,
             supports_hotswitch: false,
             acpi_igpu_active: false,
         };
@@ -852,6 +863,7 @@ pub fn evaluate_gpu_capabilities(
                 gpu_name: gpu_name.to_string(),
                 is_safety_locked: true,
                 user_unlocked: true,
+                can_experimental_igpu_unlock: true,
                 supports_hotswitch: false,
                 acpi_igpu_active: false,
             };
@@ -871,6 +883,7 @@ pub fn evaluate_gpu_capabilities(
             gpu_name: gpu_name.to_string(),
             is_safety_locked: true,
             user_unlocked: false,
+            can_experimental_igpu_unlock: true,
             supports_hotswitch: false,
             acpi_igpu_active: false,
         };
@@ -891,6 +904,7 @@ pub fn evaluate_gpu_capabilities(
         gpu_name: gpu_name.to_string(),
         is_safety_locked: false,
         user_unlocked: false,
+        can_experimental_igpu_unlock: false,
         supports_hotswitch: false,
         acpi_igpu_active: false,
     }
@@ -1208,6 +1222,7 @@ mod tests {
         assert!(!caps.supports_igpu_only, "7435H must NEVER allow iGPU mode!");
         assert!(caps.is_safety_locked);
         assert!(!caps.user_unlocked, "7435H cannot be unlocked by geek mode!");
+        assert!(!caps.can_experimental_igpu_unlock, "7435H has no iGPU silicon, unlock entry must be hidden!");
         assert!(caps.reason_igpu_unsupported.unwrap().contains("物理未集成核显"));
     }
 
@@ -1227,6 +1242,7 @@ mod tests {
         );
         assert!(caps.supports_igpu_only, "8845H on Yilong 16 Pro must support iGPU mode!");
         assert!(!caps.is_safety_locked);
+        assert!(!caps.can_experimental_igpu_unlock, "Native tri-mode must not expose the unlock entry!");
         assert!(caps.reason_igpu_unsupported.is_none());
     }
 
@@ -1264,6 +1280,7 @@ mod tests {
         );
         assert!(!caps_locked.supports_igpu_only, "7745HX must be locked by default!");
         assert!(caps_locked.is_safety_locked);
+        assert!(caps_locked.can_experimental_igpu_unlock, "7745HX must expose the unlock entry!");
         assert!(caps_locked.reason_igpu_unsupported.unwrap().contains("Dragon Range"));
 
         let caps_unlocked = evaluate_gpu_capabilities(
@@ -1278,6 +1295,7 @@ mod tests {
         );
         assert!(caps_unlocked.supports_igpu_only, "7745HX can be unlocked by geek mode!");
         assert!(caps_unlocked.user_unlocked);
+        assert!(caps_unlocked.can_experimental_igpu_unlock);
     }
 
     #[test]
@@ -1311,6 +1329,7 @@ mod tests {
         );
         assert!(!caps.supports_dgpu);
         assert!(!caps.supports_igpu_only);
+        assert!(!caps.can_experimental_igpu_unlock);
     }
 
     #[test]
