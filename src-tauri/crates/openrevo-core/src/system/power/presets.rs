@@ -100,16 +100,23 @@ pub fn refresh_factory_power_presets(_has_gpu: bool) -> FactoryPowerPresets {
         0
     };
 
+    let tier = crate::hal::get_chassis_architecture_tier();
+    let is_ampere_30_series = tier == crate::hal::ChassisArchitectureTier::DualModeAmpere;
+
     let max_db = if drv_db > 0 {
         drv_db
     } else if let Some(ref s) = profile.factory_specs {
         if s.max_db > 0 {
             s.max_db.clamp(5, 35)
-        } else {
+        } else if is_ampere_30_series {
             15
+        } else {
+            25
         }
-    } else {
+    } else if is_ampere_30_series {
         15
+    } else {
+        25
     };
 
     let off_pl2_val = if off_pl2 > 0 { off_pl2 } else { profile.pl1_default.min(45) };

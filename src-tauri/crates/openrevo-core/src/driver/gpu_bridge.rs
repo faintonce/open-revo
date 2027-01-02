@@ -1288,19 +1288,14 @@ pub fn probe_gpu_tuning_capabilities() -> GpuTuningCapabilities {
 
     let (def_w, max_w) = query_nvidia_power_limits_static().unwrap_or((0, 0));
 
-    if def_w > 0 && max_w > 0 {
-        // Derive DB capacity from this GPU's own VBIOS limits instead of imposing
-        // a generation-wide 15W ceiling. Keep the EC protocol range as the only cap.
-        let delta = max_w.saturating_sub(def_w) as u32;
-        let hardware_db_cap = derive_hardware_db_cap(delta);
-
+    if def_w > 0 && max_w >= def_w {
+        let delta = (max_w - def_w) as u32;
         if delta > 0 && delta <= 25 {
             // Standard discrete envelope where default_limit == Base TGP (e.g. RTX 4080/4090 or fixed-power cards)
             let full_base = def_w as u32;
             let full_total = max_w as u32;
             let full_db = delta;
-            let uses_tongfang_ec = gen == 30
-                && crate::hal::declarative::load_matched_manifest().is_none()
+            let uses_tongfang_ec = crate::hal::declarative::load_matched_manifest().is_none()
                 && (crate::driver::wmi_ec::is_acpi_driver_available()
                     || crate::hal::platform_probe::get_platform_channel()
                         == crate::hal::platform_probe::PlatformChannelKind::TongfangAcpiKernel);
@@ -1321,9 +1316,18 @@ pub fn probe_gpu_tuning_capabilities() -> GpuTuningCapabilities {
                 is_pending: false,
             }
         } else if delta > 25 {
-            // Wide cTGP envelope: default_limit is the down-regulation floor! (e.g. RTX 4060/4070/5060/5070)
-            // True Base TGP = Max Limit - Physical DB Capacity (e.g. 115W - 25W = 90W Base, or 140W - 25W = 115W Base)
-            let true_max_db = hardware_db_cap.min(delta);
+            // Wide cTGP envelope: default_limit is the down-regulation floor, NOT Base TGP.
+            // Do NOT derive DB capacity from max_w - def_w (e.g. 50W..140W cannot prove 35W DB).
+            let tier = crate::hal::get_chassis_architecture_tier();
+            let is_ampere = tier == crate::hal::ChassisArchitectureTier::DualModeAmpere || gen == 30;
+            let wide_db_cap = if is_ampere {
+                if max_w >= 150 { 25 } else { 15 }
+            } else if max_w >= 140 {
+                25
+            } else {
+                15
+            };
+            let true_max_db = wide_db_cap.min(delta);
             let true_base_tgp = (max_w as u32).saturating_sub(true_max_db);
             let floor_w = def_w as u32;
             GpuTuningCapabilities {
@@ -1341,19 +1345,17 @@ pub fn probe_gpu_tuning_capabilities() -> GpuTuningCapabilities {
                 is_pending: false,
             }
         } else {
-            // Special / fallback boundary where delta == 0
-            let true_max_db = hardware_db_cap;
-            let true_base_tgp = (max_w as u32).saturating_sub(true_max_db);
+            // Ambiguous boundary where delta == 0: do NOT fabricate a 15W DB capability.
             GpuTuningCapabilities {
                 gpu_generation: gen,
                 gpu_name,
                 supports_gpu_tuning: true,
-                supports_db: true,
+                supports_db: false,
                 supports_ctgp: false,
                 is_full_power: true,
-                ctgp_floor_watts: true_base_tgp,
-                base_tgp_max_watts: true_base_tgp,
-                max_db_watts: true_max_db,
+                ctgp_floor_watts: max_w as u32,
+                base_tgp_max_watts: max_w as u32,
+                max_db_watts: 0,
                 max_total_tgp: max_w as u32,
                 custom_super_perf_ctgp: None,
                 is_pending: false,
@@ -1377,18 +1379,6 @@ pub fn probe_gpu_tuning_capabilities() -> GpuTuningCapabilities {
             custom_super_perf_ctgp: None,
             is_pending: true,
         }
-    }
-}
-
-
-/// Derive the DB cap from the VBIOS envelope, bounded only by the EC protocol.
-/// A zero delta is ambiguous (not a reported 0W capability), so retain a
-/// conservative fallback until a richer hardware capability source is available.
-fn derive_hardware_db_cap(vbios_delta_watts: u32) -> u32 {
-    if vbios_delta_watts == 0 {
-        15
-    } else {
-        vbios_delta_watts.min(35)
     }
 }
 
@@ -1452,15 +1442,6 @@ mod tests {
         assert!(ampere_super_perf_ctgp_target(30, true, 0, 25).is_none());
         assert!(ampere_super_perf_ctgp_target(30, false, 115, 140).is_none());
         assert!(ampere_super_perf_ctgp_target(40, true, 115, 140).is_none());
-    }
-
-    #[test]
-    fn dynamic_boost_cap_uses_vbios_delta_without_ampere_generation_ceiling() {
-        assert_eq!(derive_hardware_db_cap(15), 15);
-        assert_eq!(derive_hardware_db_cap(25), 25);
-        assert_eq!(derive_hardware_db_cap(30), 30);
-        assert_eq!(derive_hardware_db_cap(40), 35);
-        assert_eq!(derive_hardware_db_cap(0), 15);
     }
 
     #[test]

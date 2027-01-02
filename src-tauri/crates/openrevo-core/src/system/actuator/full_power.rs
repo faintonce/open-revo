@@ -18,6 +18,9 @@ const DB_TPP: u8 = 0xFF;
 const CTGP_READBACK_ATTEMPTS: usize = 21;
 const CTGP_READBACK_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
 
+/// Serializes multi-step Ampere cTGP read/write/latch/confirm/rollback sequences.
+static EC_CTGP_TX_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// GM5AG0O's OEM performance-option contract. The TPP flag must be cleared
 /// along with DB before the cTGP offset is latched.
 fn write_ampere_ctgp_limits(
@@ -169,6 +172,7 @@ impl FullPowerPipeline {
             self.remembered_db_watts = watts.clamp(self.max_db_cap.min(5), self.max_db_cap);
         }
 
+        let _tx = EC_CTGP_TX_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let offset = self.custom_ctgp_offset;
         let written = wmi_ec::wmi_modify_ec_mask(ADDR_FAN_BOOST_CLAMP, SUPER_PERF_BIT, false).is_some()
             && wmi_ec::wmi_modify_ec(ADDR_DB_CTRL1, |value| {
@@ -273,8 +277,9 @@ impl FullPowerPipeline {
         // Control byte: 0x07 = Enable DB, 0x05 = Disable DB
         let db_ctrl = if target_sp || eff_db_en { 0x07 } else { 0x05 };
 
-        if (self.custom_ctgp_offset == 0 && !wmi_ec::wmi_write_ec(ADDR_TGP_OFFSET, 0))
-            || !wmi_ec::wmi_write_ec(ADDR_DB_FLAG1, DB_TPP)
+        if (self.custom_ctgp_offset == 0
+            && (!wmi_ec::wmi_write_ec(ADDR_TGP_OFFSET, 0)
+                || !wmi_ec::wmi_write_ec(ADDR_DB_FLAG1, DB_TPP)))
             || !wmi_ec::wmi_write_ec(ADDR_DB_WATTS1, eff_db_val)
             || wmi_ec::wmi_modify_ec(ADDR_DB_CTRL1, |value| {
                 (value & !POWER_CHANNEL_MASK) | db_ctrl
