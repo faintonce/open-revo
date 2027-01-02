@@ -4,10 +4,12 @@ import { AppI18n } from "../../i18n.slint";
 export component KeyboardControlsBar inherits Rectangle {
     in property <bool> is_single_color: false;
     in property <bool> is_single_zone: false;
+    in property <int> kb_effect: 1;
     in property <bool> is_four_zone: false;
     in-out property <int> kb_direction: 0; // 0: Right, 1: Left, 2: Up, 3: Down
     in-out property <int> kb_brightness: 3; // 0..4
-    in-out property <int> kb_speed: 2; // 0..4
+    in-out property <int> kb_speed: 2; // 0..kb_speed_max
+    in-out property <int> kb_speed_max: 4; // 后端下发：单区 EC 8 档 -> 7
 
     callback select_direction(int);
     callback change_brightness(int);
@@ -23,7 +25,7 @@ export component KeyboardControlsBar inherits Rectangle {
         padding-left: 14px;
         padding-right: 14px;
         spacing: 16px;
-        alignment: (root.is_single_color || root.is_single_zone) ? center : space-between;
+        alignment: (root.is_single_color || (root.is_single_zone && root.kb_effect != 4)) ? center : space-between;
 
         // Left: Flow Directions (-> <- ↑ ↓) - Only for multi-direction RGB
         if !root.is_single_color && !root.is_single_zone : VerticalLayout {
@@ -152,7 +154,11 @@ export component KeyboardControlsBar inherits Rectangle {
                     }
                 }
                 Text {
-                    text: root.is_single_color ? (Math.max(1, root.kb_brightness) == 1 ? AppI18n.tr(AppI18n.rev, "lighting.level_1_dim") : AppI18n.tr(AppI18n.rev, "lighting.level_2_bright")) : (Math.max(1, root.kb_brightness) + AppI18n.tr(AppI18n.rev, "lighting.level_unit"));
+                    text: root.is_single_color
+                        ? (Math.max(1, root.kb_brightness) == 1
+                            ? AppI18n.tr(AppI18n.rev, "lighting.level_1_dim")
+                            : AppI18n.tr(AppI18n.rev, "lighting.level_2_bright"))
+                        : (Math.max(1, root.kb_brightness) + AppI18n.tr(AppI18n.rev, "lighting.level_unit"));
                     font-size: 10px;
                     font-weight: 700;
                     color: root.is_single_color ? #94a3b8 : (root.is_single_zone ? #34d399 : (root.is_four_zone ? #22d3ee : #818cf8));
@@ -217,8 +223,8 @@ export component KeyboardControlsBar inherits Rectangle {
             }
         }
 
-        // Right: Speed Slider (Hidden for single color or single zone)
-        if !root.is_single_color && !root.is_single_zone : VerticalLayout {
+        // Right: Speed Slider (single color 无速度；单区只有六色轮换需要速度)
+        if !root.is_single_color && (!root.is_single_zone || root.kb_effect == 4) : VerticalLayout {
             width: 210px;
             alignment: center;
             spacing: 4px;
@@ -245,7 +251,7 @@ export component KeyboardControlsBar inherits Rectangle {
                     }
                 }
                 Text {
-                    text: (root.kb_speed + 1) + AppI18n.tr(AppI18n.rev, "lighting.level_mid_suffix");
+                    text: (root.kb_speed + 1) + " / " + (root.kb_speed_max + 1) + AppI18n.tr(AppI18n.rev, "lighting.level_mid_suffix");
                     font-size: 10px;
                     font-weight: 700;
                     color: #06b6d4;
@@ -269,7 +275,7 @@ export component KeyboardControlsBar inherits Rectangle {
                     Rectangle {
                         x: 0;
                         y: 0;
-                        width: Math.max(0px, (root.kb_speed / 4.0) * parent.width);
+                        width: Math.max(0px, (root.kb_speed / Math.max(1.0, root.kb_speed_max * 1.0)) * parent.width);
                         height: parent.height;
                         background: #06b6d4;
                         border-radius: 2px;
@@ -278,7 +284,7 @@ export component KeyboardControlsBar inherits Rectangle {
 
                 // Knob
                 Rectangle {
-                    x: Math.max(0px, Math.min(parent.width - self.width, (root.kb_speed / 4.0) * parent.width - self.width / 2));
+                    x: Math.max(0px, Math.min(parent.width - self.width, (root.kb_speed / Math.max(1.0, root.kb_speed_max * 1.0)) * parent.width - self.width / 2));
                     y: (parent.height - self.height) / 2;
                     width: 12px;
                     height: 12px;
@@ -291,14 +297,14 @@ export component KeyboardControlsBar inherits Rectangle {
                     pointer-event(event) => {
                         if event.kind == PointerEventKind.down {
                             let ratio = Math.clamp(self.mouse-x / parent.width, 0.0, 1.0);
-                            let val = Math.round(ratio * 4.0);
+                            let val = Math.round(ratio * root.kb_speed_max);
                             root.kb_speed = val;
                             root.change_speed(val);
                         }
                     }
                     moved => {
                         let ratio = Math.clamp(self.mouse-x / parent.width, 0.0, 1.0);
-                        let val = Math.round(ratio * 4.0);
+                        let val = Math.round(ratio * root.kb_speed_max);
                         if val != root.kb_speed {
                             root.kb_speed = val;
                             root.change_speed(val);

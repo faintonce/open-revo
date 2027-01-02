@@ -251,39 +251,60 @@ pub fn set_keyboard_brightness_level(level: u8) -> u8 {
         );
         crate::log_info!("WMI_KEYBOARD", "Four-zone keyboard brightness updated to: level {}", target_level);
     } else if is_sz {
-        if let Some(cur_rgb_ctrl) = crate::driver::wmi_ec::wmi_read_ec(crate::driver::wmi_ec::ADDR_RGB_CONTROL) {
-            if (cur_rgb_ctrl & 0x07) != 0 {
-                let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_CONTROL, cur_rgb_ctrl & 0xF8);
-            }
-        }
-        let cur_trigger_byte = crate::driver::wmi_ec::wmi_read_ec(crate::driver::wmi_ec::ADDR_TRIGGER_BYTE).unwrap_or(0);
         if target_level == 0 {
+            crate::driver::lighting::stop_ec_color_cycle();
+            if let Some(cur_rgb_ctrl) = crate::driver::wmi_ec::wmi_read_ec(crate::driver::wmi_ec::ADDR_RGB_CONTROL) {
+                if (cur_rgb_ctrl & 0x07) != 0 {
+                    let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_CONTROL, cur_rgb_ctrl & 0xF8);
+                }
+            }
+            let cur_trigger_byte = crate::driver::wmi_ec::wmi_read_ec(crate::driver::wmi_ec::ADDR_TRIGGER_BYTE).unwrap_or(0);
             let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_RED, 0);
             let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_GREEN, 0);
             let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_BLUE, 0);
-            let next_trigger = (cur_trigger_byte & !0x80) | 0x20;
+            let next_trigger = (cur_trigger_byte & !crate::hal::vault::mask::TRIGGER_RGB_RAINBOW)
+                | crate::hal::vault::mask::TRIGGER_RGB_KB;
             let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_TRIGGER_BYTE, next_trigger);
-        } else if st_snapshot.kb_effect == 2 {
-            let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_RED, 0);
-            let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_GREEN, 0);
-            let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_BLUE, 0);
-            let next_trigger = cur_trigger_byte | 0x80;
-            let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_TRIGGER_BYTE, next_trigger);
+        } else if st_snapshot.kb_effect == 3 || st_snapshot.kb_effect == 4 {
+            // Preserve hardware breath / active six-color cycle semantics on brightness hotkey.
+            let _ = mgr.apply_single_zone_ec(
+                true,
+                st_snapshot.kb_effect,
+                target_level,
+                st_snapshot.kb_speed,
+                &st_snapshot.kb_color,
+            );
         } else {
-            let (r, g, b) = crate::driver::lighting::types::parse_hex_color(&st_snapshot.kb_color);
-            let (r_val, g_val, b_val) = if r == 255 && g == 255 && b == 255 {
-                (50u8, 40u8, 40u8)
+            crate::driver::lighting::stop_ec_color_cycle();
+            if let Some(cur_rgb_ctrl) = crate::driver::wmi_ec::wmi_read_ec(crate::driver::wmi_ec::ADDR_RGB_CONTROL) {
+                if (cur_rgb_ctrl & 0x07) != 0 {
+                    let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_CONTROL, cur_rgb_ctrl & 0xF8);
+                }
+            }
+            let cur_trigger_byte = crate::driver::wmi_ec::wmi_read_ec(crate::driver::wmi_ec::ADDR_TRIGGER_BYTE).unwrap_or(0);
+            if st_snapshot.kb_effect == 2 {
+                let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_RED, 0);
+                let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_GREEN, 0);
+                let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_BLUE, 0);
+                let next_trigger = cur_trigger_byte | crate::hal::vault::mask::TRIGGER_RGB_RAINBOW;
+                let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_TRIGGER_BYTE, next_trigger);
             } else {
-                let r_l = if r == 0 { 0 } else { ((r as u32 * 50) / 255).clamp(1, 50) as u8 };
-                let g_l = if g == 0 { 0 } else { ((g as u32 * 50) / 255).clamp(1, 50) as u8 };
-                let b_l = if b == 0 { 0 } else { ((b as u32 * 50) / 255).clamp(1, 50) as u8 };
-                (r_l, g_l, b_l)
-            };
-            let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_RED, r_val);
-            let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_GREEN, g_val);
-            let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_BLUE, b_val);
-            let next_trigger = (cur_trigger_byte & !0x80) | 0x20;
-            let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_TRIGGER_BYTE, next_trigger);
+                let (r, g, b) = crate::driver::lighting::types::parse_hex_color(&st_snapshot.kb_color);
+                let (r_val, g_val, b_val) = if r == 255 && g == 255 && b == 255 {
+                    (50u8, 40u8, 40u8)
+                } else {
+                    let r_l = if r == 0 { 0 } else { ((r as u32 * 50) / 255).clamp(1, 50) as u8 };
+                    let g_l = if g == 0 { 0 } else { ((g as u32 * 50) / 255).clamp(1, 50) as u8 };
+                    let b_l = if b == 0 { 0 } else { ((b as u32 * 50) / 255).clamp(1, 50) as u8 };
+                    (r_l, g_l, b_l)
+                };
+                let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_RED, r_val);
+                let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_GREEN, g_val);
+                let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_RGB_BLUE, b_val);
+                let next_trigger = (cur_trigger_byte & !crate::hal::vault::mask::TRIGGER_RGB_RAINBOW)
+                    | crate::hal::vault::mask::TRIGGER_RGB_KB;
+                let _ = crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_TRIGGER_BYTE, next_trigger);
+            }
         }
     }
 
