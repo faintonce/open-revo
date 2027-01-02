@@ -1,0 +1,39 @@
+{
+    "channel":  "stable",
+    "version":  "0.9.9",
+    "commit":  "9263b0a",
+    "tag":  "v0.9.9",
+    "display_version":  "v0.9.9",
+    "build_timestamp":  1796294537,
+    "pub_date":  "2026-12-03T10:42:17Z",
+    "notes":  "Automated release build for OpenRevo v0.9.9 [stable]",
+    "assets":  {
+                   "binary_only":  {
+                                       "filename":  "open-revo.exe",
+                                       "size":  25645056,
+                                       "sha256":  "75436585297975c5ed5b7c7a372cdfe4c3327c20f3329381620c91997c62d56d",
+                                       "sources":  {
+                                                       "github":  "https://github.com/faintonce/open-revo/releases/download/v0.9.9/open-revo.exe",
+                                                       "gitee":  "https://gitee.com/faintonce/open-revo/releases/download/v0.9.9/open-revo.exe"
+                                                   }
+                                   },
+                   "portable":  {
+                                    "filename":  "OpenRevo-v0.9.9-portable.7z",
+                                    "size":  7136147,
+                                    "sha256":  "3c7bb85cc860894b7a50c20cdc4ae04a2ca22746b3e82686a51d2e330f6e1d94",
+                                    "sources":  {
+                                                    "github":  "https://github.com/faintonce/open-revo/releases/download/v0.9.9/OpenRevo-v0.9.9-portable.7z",
+                                                    "gitee":  "https://gitee.com/faintonce/open-revo/releases/download/v0.9.9/OpenRevo-v0.9.9-portable.7z"
+                                                }
+                                },
+                   "installer":  {
+                                     "filename":  "OpenRevo-v0.9.9-x64-Setup.exe",
+                                     "size":  8509275,
+                                     "sha256":  "a93abbf6464c5827102e75934e30333f5c39e4f8a965688d24a1cdc7006e39f5",
+                                     "sources":  {
+                                                     "github":  "https://github.com/faintonce/open-revo/releases/download/v0.9.9/OpenRevo-v0.9.9-x64-Setup.exe",
+                                                     "gitee":  "https://gitee.com/faintonce/open-revo/releases/download/v0.9.9/OpenRevo-v0.9.9-x64-Setup.exe"
+                                                 }
+                                 }
+               }
+}

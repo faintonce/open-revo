@@ -225,6 +225,7 @@ pub mod ec {
     pub const ADDR_SECOND_FAN_RPM_B2: u16 = 0;
     pub const ADDR_AC_RECOVERY: u16 = 0;
     pub const ADDR_CAMERA_CUTOFF: u16 = 0;
+    pub const ADDR_COPILOT_KEY: u16 = 0;
     pub const ADDR_FN_LOCK: u16 = 0;
     pub const ADDR_BACKLIGHT_WHITE: u16 = 0;
     pub const ADDR_AP_BIOS_BYTE: u16 = 0;
@@ -324,6 +325,8 @@ pub mod mask {
     pub const TOUCHPAD_BITMASK: u8 = 0x08;
     pub const AC_RECOVERY_BITMASK: u8 = 0x08;
     pub const CAMERA_CUTOFF_BITMASK: u8 = 0x08;
+    pub const COPILOT_KEY_BITMASK: u8 = 0x04;
+    pub const COPILOT_KEY_SUPPORT_BITMASK: u8 = 0x01;
     pub const MASK_QKEY_WHITE_AC_RECOVERY: u8 = 0x80;
     pub const MASK_QKEY_WHITE_CAMERA_CUTOFF: u8 = 0x40;
     pub const MASK_LIQUID_COOLING_SUPPORT: u8 = 0x80;

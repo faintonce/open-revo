@@ -114,6 +114,7 @@ export interface HardwareSupportFlags {
   has_lightbar: boolean;
   has_win_lock: boolean;
   has_fn_lock?: boolean;
+  has_copilot_key?: boolean;
   has_battery_limit: boolean;
   is_rgb_keyboard: boolean;
   has_water_cooler?: boolean;

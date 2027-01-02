@@ -6,6 +6,7 @@ import { HardwareState, PowerMode } from './types/hardware';
 import { MiniDrawer } from './components/MiniDrawer';
 import { FullDashboard } from './components/FullDashboard';
 import { ModelCapabilities } from './plugins/plugin_manifest';
+import { trText, useI18n } from './i18n/I18nContext';
 
 const BLD_PREVIEW_STATE: HardwareState = {
   power_mode: 2,
@@ -29,7 +30,7 @@ const BLD_PREVIEW_STATE: HardwareState = {
   monitors: [
     {
       device_name: 'DISPLAY1',
-      friendly_name: '内嵌屏 [2.5K 16:10]',
+      friendly_name: trText('内嵌屏 [2.5K 16:10]'),
       is_primary: true,
       is_internal: true,
       width: 2560,
@@ -52,6 +53,7 @@ const BLD_PREVIEW_STATE: HardwareState = {
     has_lightbar: false,
     has_win_lock: true,
     has_fn_lock: false,
+    has_copilot_key: false,
     has_battery_limit: false,
     is_rgb_keyboard: true,
     has_water_cooler: false,
@@ -127,6 +129,7 @@ const DEFAULT_STATE: HardwareState = {
 };
 
 export default function App() {
+  useI18n();
   const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const isBldPreview = urlParams?.get('preview') === 'bld';
 
@@ -143,14 +146,29 @@ export default function App() {
 
   useEffect(() => {
     if (isBldPreview) return;
-    invoke<ModelCapabilities>('get_model_capabilities')
-      .then((caps) => {
-        if (caps) {
-          realCapabilitiesRef.current = caps;
-          setCapabilities(caps);
-        }
-      })
-      .catch((err) => console.warn('Failed to load model capabilities in App:', err));
+    const fetchCaps = () => {
+      invoke<ModelCapabilities>('get_model_capabilities')
+        .then((caps) => {
+          if (caps) {
+            realCapabilitiesRef.current = caps;
+            setCapabilities(caps);
+          }
+        })
+        .catch((err) => console.warn('Failed to load model capabilities in App:', err));
+    };
+
+    fetchCaps();
+
+    let unlistenTopology: (() => void) | undefined;
+    listen('lighting://topology_rehashed', () => {
+      fetchCaps();
+    }).then((unsub) => {
+      unlistenTopology = unsub;
+    });
+
+    return () => {
+      if (unlistenTopology) unlistenTopology();
+    };
   }, [isBldPreview]);
 
   const handlePreviewFormFactor = useCallback((mode: 'real' | 'thin_light' | 'gaming') => {

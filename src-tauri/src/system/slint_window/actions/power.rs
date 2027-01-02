@@ -16,11 +16,14 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
         }
         "select_sleep_guard_source" => {
             if let Some(src) = val.get("source").and_then(|v| v.as_str()) {
-                let mut cfg = crate::system::config::load_config();
-                cfg.sleep_guard_source = src.to_ascii_lowercase();
-                let _ = crate::system::config::save_config(&cfg);
-                // 只切换「看哪一套」，不写任何策略
-                sync_slint_power_state();
+                let src = src.to_ascii_lowercase();
+                if src == "ac" || src == "dc" {
+                    let mut cfg = crate::system::config::load_config();
+                    cfg.sleep_guard_source = src;
+                    let _ = crate::system::config::save_config(&cfg);
+                    // 只切换「看哪一套」，不写任何策略
+                    sync_slint_power_state();
+                }
             }
             true
         }
@@ -48,18 +51,30 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
                 if idx < 6 {
                     let enable = !values[idx];
                     // 只写当前查看的那个来源，另一侧完全不动
-                    crate::commands::power_cmd::apply_sleep_guard_powercfg_for(opt, enable, is_ac);
-                    let mut cfg = crate::system::config::load_config();
-                    match opt {
-                        "disconnect_net" => cfg.sleep_disconnect_net = enable,
-                        "block_away" => cfg.sleep_block_away = enable,
-                        "ignore_sysreq" => cfg.sleep_ignore_sysreq = enable,
-                        "disable_wake_timers" => cfg.sleep_disable_wake_timers = enable,
-                        "deep_sleep" => cfg.sleep_deep_sleep = enable,
-                        "hibernate_30m" => cfg.sleep_hibernate_30m = enable,
-                        _ => {}
+                    match crate::commands::power_cmd::apply_sleep_guard_powercfg_for(opt, enable, is_ac) {
+                        Ok(()) => {
+                            let mut cfg = crate::system::config::load_config();
+                            match opt {
+                                "disconnect_net" => cfg.sleep_disconnect_net = enable,
+                                "block_away" => cfg.sleep_block_away = enable,
+                                "ignore_sysreq" => cfg.sleep_ignore_sysreq = enable,
+                                "disable_wake_timers" => cfg.sleep_disable_wake_timers = enable,
+                                "deep_sleep" => cfg.sleep_deep_sleep = enable,
+                                "hibernate_30m" => cfg.sleep_hibernate_30m = enable,
+                                _ => {}
+                            }
+                            let _ = crate::system::config::save_config(&cfg);
+                        }
+                        Err(e) => {
+                            crate::log_warn!(
+                                "SLINT_POWER",
+                                "Failed to apply sleep guard option {} ({}): {}",
+                                opt,
+                                if is_ac { "ac" } else { "dc" },
+                                e
+                            );
+                        }
                     }
-                    let _ = crate::system::config::save_config(&cfg);
                     sync_slint_power_state();
                 }
             }

@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Compass, Upload, Trash2, Laptop, Tv, ChevronDown, Check } from 'lucide-react';
 
 import { ColorCalibrationState } from '../GpuModeView';
+import { trText, useI18n } from '../../i18n/I18nContext';
 
 export interface DisplayColorCalibrationProps {
   calibrationState: ColorCalibrationState | null;
@@ -27,6 +28,7 @@ export const DisplayColorCalibration: React.FC<DisplayColorCalibrationProps> = (
   onDelete,
   onSelectMonitor,
 }) => {
+  useI18n();
   const [showMonMenu, setShowMonMenu] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -100,9 +102,7 @@ export const DisplayColorCalibration: React.FC<DisplayColorCalibrationProps> = (
         </div>
         <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
-              屏幕色彩校正 (Color Management)
-            </span>
+            <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-primary)' }}> {trText('屏幕色彩校正 (Color Management)')} </span>
             {calibrationState?.hdr_active && (
               <span
                 style={{
@@ -114,9 +114,7 @@ export const DisplayColorCalibration: React.FC<DisplayColorCalibrationProps> = (
                   border: '1px solid rgba(245, 158, 11, 0.3)',
                 }}
                 title="检测到 Windows HDR 已开启，SDR 色彩管理可能被系统接管"
-              >
-                HDR 运行中
-              </span>
+              > {trText('HDR 运行中')} </span>
             )}
           </div>
           <div
@@ -143,12 +141,12 @@ export const DisplayColorCalibration: React.FC<DisplayColorCalibrationProps> = (
           <div style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
             <button
               onClick={() => setShowMonMenu(!showMonMenu)}
-              title="点击选择调控的显示器"
+              title={trText(trText("点击选择调控的显示器"))}
               className="monitor-select-btn"
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                 {currentMon?.is_internal ? <Laptop size={11} /> : <Tv size={11} />}
-                {currentMon?.friendly_name?.split(' ')[0] || '屏幕'}
+                {currentMon?.friendly_name?.split(' ')[0] || trText('屏幕')}
               </span>
               <ChevronDown size={10} />
             </button>
@@ -231,10 +229,10 @@ export const DisplayColorCalibration: React.FC<DisplayColorCalibrationProps> = (
             color: isDirty ? 'var(--status-info)' : 'var(--text-dim)',
             transition: 'all var(--transition-fast)',
           }}
-          title={isDirty ? '点击立即将此校色方案应用至屏幕硬件 LUT 与 Windows 颜色管理' : '当前方案已生效'}
+          title={isDirty ? trText('点击立即将此校色方案应用至屏幕硬件 LUT 与 Windows 颜色管理') : trText('当前方案已生效')}
         >
           <Check size={12} />
-          <span>应用</span>
+          <span>{trText('应用')}</span>
         </button>
 
         {/* Hidden file input */}
@@ -261,7 +259,7 @@ export const DisplayColorCalibration: React.FC<DisplayColorCalibrationProps> = (
           title="导入外部 .icm / .icc 校色文件"
         >
           <Upload size={12} />
-          <span>导入</span>
+          <span>{trText('导入')}</span>
         </button>
 
         {/* Delete (only for custom profiles) */}
@@ -275,7 +273,7 @@ export const DisplayColorCalibration: React.FC<DisplayColorCalibrationProps> = (
             cursor: isCustomProfileActive && !isCalibrating ? 'pointer' : 'not-allowed',
             padding: '4px 7px',
           }}
-          title={isCustomProfileActive ? '删除此自定义校色文件' : '出厂与系统内置方案不可删除'}
+          title={isCustomProfileActive ? trText('删除此自定义校色文件') : trText('出厂与系统内置方案不可删除')}
         >
           <Trash2 size={12} />
         </button>

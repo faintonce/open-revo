@@ -45,6 +45,46 @@ pub fn check_igpu_present() -> bool {
     })
 }
 
+/// Resolves the effective GPU mode from hardware status with pure-iGPU and config fallbacks,
+/// syncing `cfg.gpu_mode` on disk when the detected hardware state differs.
+pub fn resolve_effective_gpu_mode(
+    cfg: &mut crate::system::config::AppConfig,
+    hw: &crate::driver::uefi_nvram::GpuModeHardwareStatus,
+    is_pure_igpu: bool,
+    has_dgpu: bool,
+) -> String {
+    if is_pure_igpu || !has_dgpu {
+        if cfg.gpu_mode != "igpu" {
+            cfg.gpu_mode = "igpu".to_string();
+            crate::system::config::save_config(cfg);
+        }
+        "igpu".to_string()
+    } else if hw.hardware_read && hw.current_mode != "unknown" {
+        if cfg.gpu_mode != hw.current_mode {
+            cfg.gpu_mode = hw.current_mode.clone();
+            crate::system::config::save_config(cfg);
+        }
+        hw.current_mode.clone()
+    } else {
+        cfg.gpu_mode.clone()
+    }
+}
+
+/// Reads current hardware GPU mode and resolves the effective mode string alongside `is_pure_igpu`.
+pub fn resolve_current_gpu_mode(cfg: &mut crate::system::config::AppConfig) -> (String, bool) {
+    let hw = crate::driver::uefi_nvram::read_gpu_mode();
+    let is_pure_igpu = crate::commands::power_cmd::is_thin_and_light_or_pure_igpu();
+    let has_dgpu = if is_pure_igpu {
+        false
+    } else if let Some(manifest) = crate::hal::declarative::load_matched_manifest() {
+        manifest.capabilities.discrete_gpu && check_dgpu_present()
+    } else {
+        check_dgpu_present()
+    };
+    let effective_mode = resolve_effective_gpu_mode(cfg, &hw, is_pure_igpu, has_dgpu);
+    (effective_mode, is_pure_igpu)
+}
+
 pub fn get_gpu_mode_info_internal(
     gpu_bridge: &crate::driver::gpu_bridge::SharedGpuBridge,
 ) -> GpuModeInfo {
@@ -62,21 +102,7 @@ pub fn get_gpu_mode_info_internal(
     };
     let gpu_name = gpu_bridge.lock().get_name(0);
 
-    let effective_mode = if is_pure_igpu || !has_dgpu {
-        if cfg.gpu_mode != "igpu" {
-            cfg.gpu_mode = "igpu".to_string();
-            crate::system::config::save_config(&cfg);
-        }
-        "igpu".to_string()
-    } else if hw.hardware_read && hw.current_mode != "unknown" {
-        if cfg.gpu_mode != hw.current_mode {
-            cfg.gpu_mode = hw.current_mode.clone();
-            crate::system::config::save_config(&cfg);
-        }
-        hw.current_mode.clone()
-    } else {
-        cfg.gpu_mode.clone()
-    };
+    let effective_mode = resolve_effective_gpu_mode(&mut cfg, &hw, is_pure_igpu, has_dgpu);
 
     GpuModeInfo {
         current_mode: effective_mode,

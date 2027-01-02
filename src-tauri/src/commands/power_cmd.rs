@@ -339,6 +339,7 @@ fn set_power_mode_internal_impl(
         let _ = app.emit_to("osd", "physical-mode-switched", mode);
     }
     crate::system::native_wry::broadcast_event("physical-mode-switched", &serde_json::json!(mode));
+    crate::system::watcher_hub::notify_power_event("mode_switched");
     crate::system::slint_window::sync::sync_slint_switches_state();
     Ok(())
 }
@@ -636,6 +637,7 @@ pub fn query_sleep_guard_registry_states(cfg: &crate::system::config::AppConfig)
     }
 }
 
+#[cfg(target_os = "windows")]
 fn read_power_setting_dword(scheme_guid: &str, subgroup: &str, setting: &str, ac: bool) -> Option<u32> {
     use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RegOpenKeyExW, RegQueryValueExW, RegCloseKey, KEY_READ, REG_DWORD};
     use windows::core::PCWSTR;
@@ -696,8 +698,6 @@ fn read_power_setting_dword(scheme_guid: &str, subgroup: &str, setting: &str, ac
     None
 }
 
-#[cfg(target_os = "windows")]
-
 /// 插电 / 离电两个来源的 SleepGuard 实际状态（从当前电源计划的注册表值回读）
 #[derive(Clone, Debug)]
 pub struct SleepGuardState {
@@ -720,7 +720,7 @@ impl SleepGuardState {
 #[cfg(target_os = "windows")]
 pub fn query_sleep_guard_state() -> SleepGuardState {
     let cfg = crate::system::config::load_config();
-    let scheme = get_active_power_scheme_guid_top_level();
+    let scheme = get_active_power_scheme_guid();
 
     let read = |subgroup: &str, setting: &str, ac: bool| -> Option<u32> {
         read_power_setting_dword(&scheme, subgroup, setting, ac)
@@ -772,15 +772,13 @@ pub fn query_sleep_guard_state() -> SleepGuardState {
 }
 
 /// 只把某一项策略写到指定来源（插电 / 离电）
-pub fn apply_sleep_guard_powercfg_for(option: &str, enable: bool, ac: bool) {
+pub fn apply_sleep_guard_powercfg_for(option: &str, enable: bool, ac: bool) -> Result<(), String> {
     let source = if ac {
         crate::system::power::ppm::PowerSource::Ac
     } else {
         crate::system::power::ppm::PowerSource::Dc
     };
-    if let Err(e) = crate::system::power::ppm::apply_sleep_guard_option_for(option, enable, source) {
-        crate::log_warn!("POWER_CMD", "Failed to apply sleep guard option {} ({}): {}", option, source.as_str(), e);
-    }
+    crate::system::power::ppm::apply_sleep_guard_option_for(option, enable, source)
 }
 
 /// 六项策略一次性套用到指定来源
@@ -792,8 +790,6 @@ pub fn apply_all_sleep_guard_for(enable: bool, ac: bool) {
     };
     crate::system::power::ppm::apply_all_sleep_guard_for(enable, source);
 }
-
-#[tauri::command]
 
 pub fn apply_sleep_guard_powercfg(option: &str, enable: bool) {
     if let Err(e) = crate::system::power::ppm::apply_sleep_guard_option(option, enable) {
@@ -1359,29 +1355,4 @@ pub fn set_turbo_oc_enabled(enabled: bool, app: AppHandle) -> Result<bool, Strin
     );
     crate::system::slint_window::sync::sync_slint_power_state();
     Ok(enabled)
-}
-
-/// 当前活动电源计划 GUID（模块级，供双源回读复用）。
-#[cfg(target_os = "windows")]
-fn get_active_power_scheme_guid_top_level() -> String {
-    use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RegOpenKeyExW, RegQueryValueExW, RegCloseKey, KEY_READ, REG_SZ};
-    use windows::core::PCWSTR;
-
-    let base_path: Vec<u16> = "SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\0".encode_utf16().collect();
-    let val_name: Vec<u16> = "ActivePowerScheme\0".encode_utf16().collect();
-    let mut h_key = windows::Win32::System::Registry::HKEY::default();
-    unsafe {
-        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, PCWSTR(base_path.as_ptr()), 0, KEY_READ, &mut h_key).is_ok() {
-            let mut buf = [0u16; 64];
-            let mut size = (buf.len() * 2) as u32;
-            let mut ty = REG_SZ;
-            let ok = RegQueryValueExW(h_key, PCWSTR(val_name.as_ptr()), None, Some(&mut ty), Some(buf.as_mut_ptr() as *mut u8), Some(&mut size)).is_ok();
-            let _ = RegCloseKey(h_key);
-            if ok {
-                let len = (size as usize / 2).saturating_sub(1).min(buf.len());
-                return String::from_utf16_lossy(&buf[..len]);
-            }
-        }
-    }
-    "SCHEME_CURRENT".to_string()
 }

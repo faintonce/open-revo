@@ -53,6 +53,14 @@ pub fn register(window: &MainWindow, ui_weak: slint::Weak<MainWindow>) {
     });
 
     let ui_cb = ui_weak.clone();
+    window.on_select_sleep_guard_source(move |src| {
+        if let Some(ui) = ui_cb.upgrade() {
+            ui.set_sleep_guard_source(src.clone());
+            ipc::send_action_to_host("select_sleep_guard_source", serde_json::json!({ "source": src.as_str() }));
+        }
+    });
+
+    let ui_cb = ui_weak.clone();
     window.on_toggle_sleep_guard_option(move |opt| {
         if let Some(ui) = ui_cb.upgrade() {
             let opt_str = opt.as_str();

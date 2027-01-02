@@ -34,9 +34,10 @@ pub fn sync_slint_telemetry(state: &crate::commands::system_cmd::HardwareState) 
     } else {
         "-- W".to_string()
     };
+    let bundle = crate::system::i18n::get_active_locale_bundle();
     let (telemetry_total_label, telemetry_total_watts) = if !discrete_gpu {
         (
-            "APU 封装功耗:",
+            "APU:",
             if state.cpu_power_w > 0.0 {
                 format!("{:.1} W", state.cpu_power_w)
             } else {
@@ -46,7 +47,7 @@ pub fn sync_slint_telemetry(state: &crate::commands::system_cmd::HardwareState) 
     } else {
         let total_w = state.cpu_power_w.max(0.0) + state.gpu_power_w.max(0.0);
         (
-            "双烤合计:",
+            crate::system::i18n::lookup_str(&bundle, "shell.dual_burn_total").unwrap_or("Combined:"),
             if total_w > 0.0 {
                 format!("{:.0} W", total_w)
             } else {
@@ -60,7 +61,11 @@ pub fn sync_slint_telemetry(state: &crate::commands::system_cmd::HardwareState) 
         let m = if sel_idx < state.monitors.len() { &state.monitors[sel_idx] } else { &state.monitors[0] };
         (m.friendly_name.clone(), m.current_hz, m.supported_rates.clone())
     } else {
-        ("京东方 (主屏)".to_string(), state.refresh_rate, vec![60, 144, 240])
+        (
+            crate::system::i18n::lookup_or(&bundle, "gpu.boe_main", "BOE (Primary)"),
+            state.refresh_rate,
+            vec![60, 144, 240],
+        )
     };
 
     let (rates_row1, rates_row2) = if supported_rates.len() > 5 {
@@ -83,7 +88,11 @@ pub fn sync_slint_telemetry(state: &crate::commands::system_cmd::HardwareState) 
 
     let (live_battery, live_ac, _) = crate::commands::power_cmd::get_live_power_status();
     let has_secondary_monitor = state.monitors.len() > 1;
-    let primary_monitor_name = if !state.monitors.is_empty() { state.monitors[0].friendly_name.clone() } else { "内置主屏".to_string() };
+    let primary_monitor_name = if !state.monitors.is_empty() {
+        state.monitors[0].friendly_name.clone()
+    } else {
+        crate::system::i18n::lookup_or(&bundle, "shell.internal_display", "Built-in Display")
+    };
     let secondary_monitor_name = if state.monitors.len() > 1 { state.monitors[1].friendly_name.clone() } else { "".to_string() };
 
     let (pl1_target, tgp_target, power_target_text) = get_current_power_targets(state.power_mode);
@@ -151,9 +160,24 @@ pub fn sync_slint_tuning_state() {
     let bounds = ensure_and_compute_tuning_bounds(&cfg);
     let active_id = active_profile_id_or_default(&cfg);
     let presets = crate::commands::tuning_cmd::get_profiles_list().unwrap_or_default();
+    let bundle = crate::system::i18n::get_active_locale_bundle();
+    let localize_preset_name = |id: &str, name: &str| -> String {
+        match (id, name) {
+            ("preset_gaming", _) | (_, "均衡电竞") => crate::system::i18n::lookup_or(&bundle, "tuning.preset_gaming", name),
+            ("preset_office", _) | (_, "办公静音") => crate::system::i18n::lookup_or(&bundle, "tuning.preset_office", name),
+            ("preset_beast", _) | (_, "狂暴极致") => crate::system::i18n::lookup_or(&bundle, "tuning.preset_beast", name),
+            ("preset_silent_beast", _) | (_, "静音狂暴") => crate::system::i18n::lookup_or(&bundle, "overview.turbo_silent", name),
+            _ => name.to_string(),
+        }
+    };
+
     let current_preset = presets.iter().find(|p| p.id == active_id).cloned().or_else(|| presets.first().cloned());
     let profile = current_preset.as_ref().map(|p| &p.profile).unwrap_or(&cfg.custom_profile);
-    let preset_name = current_preset.as_ref().map(|p| p.name.clone()).unwrap_or_else(|| "静音狂暴".to_string());
+    let preset_name = current_preset
+        .as_ref()
+        .map(|p| localize_preset_name(&p.id, &p.name))
+        .unwrap_or_else(|| crate::system::i18n::lookup_or(&bundle, "overview.turbo_silent", "Quiet Turbo"));
+    let is_builtin = current_preset.as_ref().map(|p| p.is_builtin).unwrap_or_else(|| active_id.starts_with("preset_"));
 
     let single_fan_channel = manifest.as_ref()
         .map(|m| !m.capabilities.fan_independent_channels)
@@ -220,7 +244,7 @@ pub fn sync_slint_tuning_state() {
     let min_duty: i32 = if is_direct_clamp { 22 } else { 0 };
 
     let preset_ids: Vec<String> = presets.iter().map(|p| p.id.clone()).collect();
-    let preset_names: Vec<String> = presets.iter().map(|p| p.name.clone()).collect();
+    let preset_names: Vec<String> = presets.iter().map(|p| localize_preset_name(&p.id, &p.name)).collect();
 
     let bios_status = crate::driver::uefi_nvram::read_bios_advanced_menu_status();
     let is_partial = (bios_status.cpu_oc_enabled || bios_status.mem_oc_enabled) && !bios_status.enabled;
@@ -228,21 +252,21 @@ pub fn sync_slint_tuning_state() {
     let bios_oc_disabled = is_amd || is_unsupported;
 
     let bios_oc_desc = if is_amd {
-        "AMD 平台采用 SMU 动态功耗架构，无 Intel 格式 BIOS 超频菜单".to_string()
+        crate::system::i18n::lookup_or(&bundle, "web.s_410", "AMD uses SMU dynamic power; no Intel-style BIOS OC menu")
     } else if is_unsupported {
-        "当前机型主板或移动标压CPU未开放BIOS超频菜单".to_string()
+        crate::system::i18n::lookup_or(&bundle, "web.s_411", "BIOS OC menu not exposed on this board/CPU")
     } else {
-        "同步解锁 CPU 与内存超频菜单".to_string()
+        crate::system::i18n::lookup_or(&bundle, "tuning.bios_oc_desc", "Unlock CPU & memory overclocking menu")
     };
 
     let (bios_oc_btn_text, bios_oc_status) = if is_amd || is_unsupported {
-        ("不支持".to_string(), 3)
+        (crate::system::i18n::lookup_or(&bundle, "web.s_416", "Unsupported"), 3)
     } else if bios_status.enabled {
-        ("已开启".to_string(), 1)
+        (crate::system::i18n::lookup_or(&bundle, "tuning.enabled", "On"), 1)
     } else if is_partial {
-        ("部分开启".to_string(), 2)
+        (crate::system::i18n::lookup_or(&bundle, "web.s_417", "Partial"), 2)
     } else {
-        ("关闭".to_string(), 0)
+        (crate::system::i18n::lookup_or(&bundle, "tuning.off", "Off"), 0)
     };
 
     let payload = serde_json::json!({
@@ -252,6 +276,8 @@ pub fn sync_slint_tuning_state() {
         "cpu_supports_fppt": cpu_supports_fppt,
         "is_bld": is_bld,
         "active_preset_name": preset_name,
+        "active_preset_is_builtin": is_builtin,
+        "windows_power_overlay": profile.windows_power_overlay,
         "preset_ids": preset_ids,
         "preset_names": preset_names,
         "temp_wall": clamped_temp_wall,
@@ -368,13 +394,9 @@ pub fn sync_slint_display_state() {
         caps.supports_igpu_only
     };
     let is_intel = caps.platform != "amd";
-    let is_thin_and_light = crate::commands::power_cmd::is_thin_and_light_or_pure_igpu();
-    let cfg = crate::system::config::load_config();
-    let effective_gpu_mode = if is_thin_and_light {
-        "igpu"
-    } else {
-        &cfg.gpu_mode
-    };
+    let mut cfg = crate::system::config::load_config();
+    let (effective_gpu_mode, is_thin_and_light) =
+        crate::commands::tuning_cmd::resolve_current_gpu_mode(&mut cfg);
 
     send_slint_ipc_message(serde_json::json!({
         "action": "sync_display_state",
@@ -528,6 +550,7 @@ pub fn sync_slint_switches_state() {
         "touchpad_locked": !switches.touchpad,
         "osd_enabled": switches.osd,
         "fn_locked": switches.fn_lock,
+        "copilot_to_menu": switches.copilot_key,
         "wifi_enabled": switches.wifi,
         "bt_enabled": switches.bluetooth,
         "fan_boost": cfg.fan_boost,
@@ -547,6 +570,7 @@ pub fn sync_slint_switches_state() {
         "has_water_cooler": flags.has_water_cooler,
         "has_win_lock": flags.has_win_lock,
         "has_fn_lock": flags.has_fn_lock,
+        "has_copilot_key": flags.has_copilot_key,
         "has_lightbar": flags.has_lightbar,
     }));
 }
@@ -619,6 +643,20 @@ pub fn sync_slint_lighting_state() {
         "is_four_zone": is_four_zone,
         "is_single_zone": is_single_zone,
         "is_single_color": is_single_color,
+    }));
+
+    let status = lm.get_runtime_status();
+    send_slint_ipc_message(serde_json::json!({
+        "action": "sync_lighting_topology_status",
+        "override_enabled": status.hardware_override.enabled,
+        "ov_keyboard": status.hardware_override.keyboard,
+        "ov_front_bar": status.hardware_override.front_bar,
+        "ov_ambient": status.hardware_override.ambient,
+        "ov_logo": status.hardware_override.logo,
+        "base_keyboard": status.detected_baseline.keyboard,
+        "base_front_bar": status.detected_baseline.front_bar,
+        "base_ambient": status.detected_baseline.ambient,
+        "base_logo": status.detected_baseline.logo,
     }));
 }
 
@@ -778,6 +816,20 @@ pub fn sync_slint_theme_tokens() {
     crate::system::osd_window::send_osd_theme_tokens(&tokens);
 }
 
+pub fn sync_slint_i18n_tokens(feedback: Option<&str>) {
+    let cfg = crate::system::config::load_config();
+    let bundle = crate::system::i18n::load_locale_bundle(&cfg.locale);
+    let locales = crate::system::i18n::list_available_locales();
+    send_slint_ipc_message(serde_json::json!({
+        "action": "i18n_tokens",
+        "bundle": bundle,
+        "locale": cfg.locale,
+        "available_locales": locales,
+        "locale_feedback": feedback.unwrap_or(""),
+    }));
+    crate::system::osd_window::send_osd_i18n_tokens(&bundle);
+}
+
 pub fn sync_slint_power_schemes(restore_msg: Option<&str>) {
     if let Ok(schemes) = crate::commands::power_cmd::get_windows_power_schemes() {
         let list: Vec<serde_json::Value> = schemes.into_iter().map(|s| {
@@ -826,7 +878,8 @@ pub fn compute_power_targets(
             175
         };
 
-        let label = "当前设定";
+        let bundle = crate::system::i18n::get_active_locale_bundle();
+        let label = crate::system::i18n::lookup_or(&bundle, "overview.target_custom", "Target");
         let text = if tgp > 0 {
             format!("{} PL1: {}W | TGP: {}W", label, pl1, tgp)
         } else if !is_pure_igpu {
@@ -839,7 +892,12 @@ pub fn compute_power_targets(
     }
 
     let is_hw = presets.hardware_read;
-    let label = if is_hw { "原厂目标" } else { "参考值" };
+    let bundle = crate::system::i18n::get_active_locale_bundle();
+    let label = if is_hw {
+        crate::system::i18n::lookup_or(&bundle, "overview.target_oem", "OEM Target")
+    } else {
+        crate::system::i18n::lookup_or(&bundle, "overview.target_ref", "Ref")
+    };
 
     let (pl1, tgp) = match power_mode {
         1 => {

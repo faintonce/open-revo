@@ -13,6 +13,7 @@ import {
   Type,
 } from 'lucide-react';
 import { PRESET_COLORS } from '../lightingConstants';
+import { trText, useI18n } from '../../../i18n/I18nContext';
 
 export interface BrfxTuningValues {
   speed: number;       // 0.2 ~ 3.0
@@ -36,6 +37,7 @@ export const BrfxTuningPanel: React.FC<BrfxTuningPanelProps> = ({
   onChange,
   onReset,
 }) => {
+  useI18n();
   const isModified =
     Math.abs(values.speed - baselineValues.speed) > 0.05 ||
     Math.abs(values.scale - baselineValues.scale) > 0.05 ||
@@ -57,16 +59,14 @@ export const BrfxTuningPanel: React.FC<BrfxTuningPanelProps> = ({
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <Sliders size={13} style={{ color: 'var(--color-brand)' }} />
-          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
-            上位通用参数微调 (实时映射物理键盘)
-          </span>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}> {trText('上位通用参数微调 (实时映射物理键盘)')} </span>
         </div>
 
         <button
           type="button"
           onClick={onReset}
           disabled={!isModified}
-          title="恢复至当前脚本载入时的初始默认参数"
+          title={trText(trText("恢复至当前脚本载入时的初始默认参数"))}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -83,7 +83,7 @@ export const BrfxTuningPanel: React.FC<BrfxTuningPanelProps> = ({
           }}
         >
           <Undo2 size={11} />
-          <span>恢复默认</span>
+          <span>{trText('恢复默认')}</span>
         </button>
       </div>
 
@@ -99,9 +99,7 @@ export const BrfxTuningPanel: React.FC<BrfxTuningPanelProps> = ({
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: '4px' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--text-muted)' }}>
-              <Zap size={12} style={{ color: 'var(--status-info)' }} />
-              动效流速
-            </span>
+              <Zap size={12} style={{ color: 'var(--status-info)' }} /> {trText('动效流速')} </span>
             <span style={{ color: 'var(--status-info)', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
               {values.speed.toFixed(1)}x
             </span>
@@ -121,9 +119,7 @@ export const BrfxTuningPanel: React.FC<BrfxTuningPanelProps> = ({
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: '4px' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--text-muted)' }}>
-              <Maximize2 size={12} style={{ color: 'var(--color-brand)' }} />
-              空间尺度 / 扩散
-            </span>
+              <Maximize2 size={12} style={{ color: 'var(--color-brand)' }} /> {trText('空间尺度 / 扩散')} </span>
             <span style={{ color: 'var(--color-brand)', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
               {Math.round(values.scale * 100)}%
             </span>
@@ -154,15 +150,13 @@ export const BrfxTuningPanel: React.FC<BrfxTuningPanelProps> = ({
       >
         {/* Direction Controls */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>
-            流动方向:
-          </span>
+          <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}> {trText('流动方向:')} </span>
           <div style={{ display: 'flex', gap: '4px' }}>
             {[
-              { id: 0, icon: ArrowRight, label: '从左至右' },
-              { id: 1, icon: ArrowLeft, label: '从右至左' },
-              { id: 2, icon: ArrowUp, label: '从下至上' },
-              { id: 3, icon: ArrowDown, label: '从上至下' },
+              { id: 0, icon: ArrowRight, label: trText('从左至右') },
+              { id: 1, icon: ArrowLeft, label: trText('从右至左') },
+              { id: 2, icon: ArrowUp, label: trText('从下至上') },
+              { id: 3, icon: ArrowDown, label: trText('从上至下') },
             ].map((d) => {
               const Icon = d.icon;
               const active = values.direction === d.id;
@@ -218,7 +212,7 @@ export const BrfxTuningPanel: React.FC<BrfxTuningPanelProps> = ({
             }}
           >
             <Activity size={13} />
-            <span>击键互动: {values.reactive ? '开启' : '关闭'}</span>
+            <span>击键互动: {values.reactive ? trText('开启') : trText('关闭')}</span>
           </button>
         </div>
       </div>
@@ -235,9 +229,7 @@ export const BrfxTuningPanel: React.FC<BrfxTuningPanelProps> = ({
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Palette size={13} style={{ color: 'var(--color-brand)' }} />
-          <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>
-            定制主色调:
-          </span>
+          <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}> {trText('定制主色调:')} </span>
           <div style={{ display: 'flex', gap: '6px' }}>
             {PRESET_COLORS.map((c) => {
               const active = values.color.toLowerCase() === c.hex.toLowerCase();
@@ -284,15 +276,15 @@ export const BrfxTuningPanel: React.FC<BrfxTuningPanelProps> = ({
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--text-muted)' }}>
               <Type size={12} style={{ color: 'var(--color-brand)' }} />
-              <span>滚动弹幕文本 (实时映射物理键盘)</span>
+              <span>{trText('滚动弹幕文本 (实时映射物理键盘)')}</span>
             </span>
-            <span style={{ fontSize: '10px', color: 'var(--text-dim)' }}>支持大写英文、数字与符号</span>
+            <span style={{ fontSize: '10px', color: 'var(--text-dim)' }}>{trText('支持大写英文、数字与符号')}</span>
           </div>
           <input
             type="text"
             value={values.customText}
             onChange={(e) => onChange({ customText: e.target.value })}
-            placeholder="输入弹幕文字，例如: I LOVE OPEN-REVO"
+            placeholder={trText("输入弹幕文字，例如: I LOVE OPEN-REVO")}
             style={{
               width: '100%',
               background: 'rgba(0, 0, 0, 0.35)',

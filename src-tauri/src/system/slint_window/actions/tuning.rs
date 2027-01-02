@@ -24,6 +24,18 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
             crate::log_info!("SLINT_MAIN", "Returned from custom tuning to overview");
             true
         }
+        "tuning_change_power_overlay" => {
+            if let Some(ov) = val.get("overlay").and_then(|v| v.as_str()) {
+                let normalized = if ov == "balanced" { "balanced" } else { "best_performance" };
+                mutate_active_preset_profile(|p| p.windows_power_overlay = normalized.to_string());
+                let cfg = crate::system::config::load_config();
+                if cfg.power_mode == 4 {
+                    crate::system::power_mode::apply_windows_power_overlay(4);
+                }
+                sync_slint_tuning_state();
+            }
+            true
+        }
         "tuning_toggle_temp_wall" => {
             mutate_active_preset_profile(|p| p.cpu_temp_target_enabled = !p.cpu_temp_target_enabled);
             let cfg = crate::system::config::load_config();
@@ -441,10 +453,21 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
             let cfg = crate::system::config::load_config();
             let active_id = super::super::sync::active_profile_id_or_default(&cfg);
             if let Some(new_name) = val.get("new_name").and_then(|v| v.as_str()) {
-                let _ = crate::commands::tuning_cmd::rename_profile_preset(active_id, new_name.to_string());
-                sync_slint_tuning_state();
+                let trimmed = new_name.trim();
+                if !trimmed.is_empty() {
+                    match crate::commands::tuning_cmd::rename_profile_preset(active_id.clone(), trimmed.to_string()) {
+                        Ok(renamed) => {
+                            crate::log_info!("TUNING_RENAME", "Successfully renamed preset {} to {}", active_id, renamed.name);
+                        }
+                        Err(e) => {
+                            crate::log_warn!("TUNING_RENAME", "Failed to rename preset {}: {}", active_id, e);
+                        }
+                    }
+                    sync_slint_tuning_state();
+                    sync_slint_display_state();
+                }
             } else {
-                crate::log_info!("SLINT_MAIN", "tuning_rename_preset called for active preset: {}", active_id);
+                crate::log_info!("SLINT_MAIN", "tuning_rename_preset called without new_name for active preset: {}", active_id);
             }
             true
         }
