@@ -1,8 +1,9 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Power::{
-    RegisterPowerSettingNotification, POWERBROADCAST_SETTING,
+    RegisterPowerSettingNotification, RegisterSuspendResumeNotification, POWERBROADCAST_SETTING,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, PostQuitMessage,
@@ -25,11 +26,37 @@ const DEVICE_NOTIFY_WINDOW_HANDLE: windows::Win32::UI::WindowsAndMessaging::REGI
 
 // GUID for Lid switch state: {BA3E0F4D-B817-4094-A2D1-D56379E6A0F3}
 const GUID_LIDSWITCH_STATE_CHANGE: windows::core::GUID =
-    windows::core::GUID::from_u128(0xba3e0f4d_b817_4094_a2d1_d56379e6a0f3);
+    windows::core::GUID::from_u128(0xba3e0f4d_b817_4094_a2d1_d56379e6A0F3);
+
+// GUID for Console Display State (Modern Standby / S0ix screen off -> on):
+// {6FE69556-704A-47A0-8F24-C28D936FDA47}
+const GUID_CONSOLE_DISPLAY_STATE: windows::core::GUID =
+    windows::core::GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
 
 static IS_LISTENING: AtomicBool = AtomicBool::new(false);
 static POWER_WATCHER_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 static GLOBAL_EC: parking_lot::RwLock<Option<crate::driver::ec_bridge::SharedEcBridge>> = parking_lot::RwLock::new(None);
+static LAST_RESUME_MS: AtomicU64 = AtomicU64::new(0);
+
+fn now_epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Coalesce duplicate OS wake broadcasts (PBT_APMRESUMEAUTOMATIC + PBT_APMRESUMESUSPEND +
+/// lid open + console display on) arriving within 3 seconds into a single resume pipeline.
+fn try_claim_resume_window() -> bool {
+    let now = now_epoch_ms();
+    let prev = LAST_RESUME_MS.load(Ordering::SeqCst);
+    if prev != 0 && now.saturating_sub(prev) < 3000 {
+        return false;
+    }
+    LAST_RESUME_MS
+        .compare_exchange(prev, now, Ordering::SeqCst, Ordering::SeqCst)
+        .is_ok()
+}
 
 pub fn init_power_event_watcher(ec: crate::driver::ec_bridge::SharedEcBridge) {
     *GLOBAL_EC.write() = Some(ec);
@@ -71,7 +98,12 @@ fn handle_wake_auto_office() {
 }
 
 fn handle_system_resume_pipeline(event_name: &str) {
+    if !try_claim_resume_window() {
+        println!("[Power Guard] Coalesced duplicate wake event ({}) within 3s debounce window.", event_name);
+        return;
+    }
     crate::system::telemetry::set_screen_suspended(false);
+    crate::system::switches::set_screen_off(false);
     if crate::hal::platform_probe::is_ultrabook() {
         println!("[Power Guard] Ultrabook {}! Restoring power mode only.", event_name);
         handle_wake_auto_office();
@@ -130,6 +162,11 @@ fn handle_system_resume_pipeline(event_name: &str) {
         0x10,
         cfg.fn_lock_enabled,
     );
+    if let Some(target_menu) = cfg.copilot_key_to_menu {
+        if crate::driver::wmi_ec::get_hardware_support_flags().has_copilot_key {
+            let _ = crate::driver::wmi_ec::set_copilot_key_menu_mode_hw(target_menu);
+        }
+    }
     let is_ultrabook = crate::hal::platform_probe::is_ultrabook();
     let supports_legacy_ec = crate::hal::platform_probe::is_tongfang_family() && !is_ultrabook;
     if supports_legacy_ec {
@@ -171,23 +208,24 @@ unsafe extern "system" fn power_wnd_proc(
         WM_POWERBROADCAST => {
             let pbt = wparam.0 as u32;
             if pbt == PBT_APMSUSPEND {
-                // If Keep-Awake is active or screen was turned off for overnight tasks,
-                // NEVER degrade power mode to Office (1) and NEVER shut down water cooling!
-                let is_running_tasks = crate::system::switches::is_keep_awake() || crate::system::switches::is_screen_off();
-                if is_running_tasks {
-                    println!("[Power Guard] Standby event received but Keep-Awake or Screen-Off is ACTIVE. Preserving active power mode and water cooling for background tasks.");
-                } else if crate::hal::platform_probe::is_ultrabook() {
+                // System is genuinely entering Sleep / Hibernate / S0ix Standby:
+                // Always shut down water cooling and suspend lighting (consistent with Hibernate / Shutdown).
+                // Pure screen-off only changes GUID_CONSOLE_DISPLAY_STATE without firing PBT_APMSUSPEND,
+                // so water cooling naturally stays running while only the display is turned off.
+                if crate::hal::platform_probe::is_ultrabook() {
                     println!("[Power Guard] Ultrabook entering Standby: skipping water cooler & lighting suspension.");
                     crate::system::telemetry::set_screen_suspended(true);
                     handle_sleep_auto_office();
                 } else {
                     println!("[Power Guard] System is entering Sleep / Hibernate / Standby! Stopping water cooler & suspending lighting...");
+                    LAST_RESUME_MS.store(0, Ordering::SeqCst);
                     crate::system::telemetry::set_screen_suspended(true);
                     handle_sleep_auto_office();
                     crate::driver::ble_cooler::get_global_cooler().stop_and_shutdown();
+                    let lighting = crate::driver::ite_lighting::get_global_lighting();
+                    lighting.is_system_suspended.store(true, Ordering::SeqCst);
                     let streamer = crate::driver::ite_streamer::get_global_streamer();
                     streamer.suspend_for_sleep();
-                    let lighting = crate::driver::ite_lighting::get_global_lighting();
                     lighting.turn_off_all();
                     lighting.invalidate_devices();
                     lighting.is_sleeping.store(true, Ordering::SeqCst);
@@ -213,17 +251,40 @@ unsafe extern "system" fn power_wnd_proc(
                                     handle_sleep_auto_office();
                                 } else {
                                     println!("[Power Guard] Laptop lid closed! Switching to office & stopping water cooler...");
+                                    LAST_RESUME_MS.store(0, Ordering::SeqCst);
                                     handle_sleep_auto_office();
                                     crate::driver::ble_cooler::get_global_cooler().stop_and_shutdown();
+                                    let lighting = crate::driver::ite_lighting::get_global_lighting();
+                                    lighting.is_system_suspended.store(true, Ordering::SeqCst);
                                     let streamer = crate::driver::ite_streamer::get_global_streamer();
                                     streamer.suspend_for_sleep();
-                                    let lighting = crate::driver::ite_lighting::get_global_lighting();
                                     lighting.turn_off_all();
                                     lighting.invalidate_devices();
                                     lighting.is_sleeping.store(true, Ordering::SeqCst);
                                 }
                             } else {
                                 handle_system_resume_pipeline("lid opened");
+                            }
+                        }
+                    } else if setting.PowerSetting == GUID_CONSOLE_DISPLAY_STATE && setting.DataLength >= 4 {
+                        static LAST_DISPLAY_STATE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
+                        let disp_state = *(setting.Data.as_ptr() as *const u32);
+                        let prev = LAST_DISPLAY_STATE.swap(disp_state as i8, Ordering::SeqCst);
+                        if prev == -1 {
+                            println!("[Power Guard] Initial console display state registered: {} (startup baseline set)", disp_state);
+                        } else if prev == 0 && disp_state == 1 {
+                            // Modern Standby (S0ix) fallback: when display wakes from Off (0) -> On (1),
+                            // if PBT_APMRESUME* did not already fire within the 3s window, re-sync lighting
+                            // so keyboard backlight never stays stuck dark after S0ix wake.
+                            let now = now_epoch_ms();
+                            let last_resume = LAST_RESUME_MS.load(Ordering::SeqCst);
+                            if last_resume == 0 || now.saturating_sub(last_resume) >= 3000 {
+                                if !crate::hal::platform_probe::is_ultrabook() {
+                                    println!("[Power Guard] Console display woke (0 -> 1) without recent APM resume; restoring lighting...");
+                                    std::thread::spawn(|| {
+                                        crate::driver::ite_lighting::get_global_lighting().resume_after_wake();
+                                    });
+                                }
                             }
                         }
                     }
@@ -310,6 +371,19 @@ pub fn start_power_event_watcher() {
         let _ = RegisterPowerSettingNotification(
             HANDLE(hwnd.0 as _),
             &GUID_LIDSWITCH_STATE_CHANGE,
+            DEVICE_NOTIFY_WINDOW_HANDLE,
+        );
+
+        // Register for Modern Standby (S0ix) suspend/resume broadcasts (PBT_APMSUSPEND / PBT_APMRESUMEAUTOMATIC)
+        let _ = RegisterSuspendResumeNotification(
+            HANDLE(hwnd.0 as _),
+            DEVICE_NOTIFY_WINDOW_HANDLE,
+        );
+
+        // Register for Console Display State (Off -> On) as S0ix wake fallback for keyboard lighting
+        let _ = RegisterPowerSettingNotification(
+            HANDLE(hwnd.0 as _),
+            &GUID_CONSOLE_DISPLAY_STATE,
             DEVICE_NOTIFY_WINDOW_HANDLE,
         );
 

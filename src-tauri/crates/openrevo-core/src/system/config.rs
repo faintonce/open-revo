@@ -95,6 +95,8 @@ pub struct AppConfig {
     #[serde(default)]
     pub fn_lock_enabled: bool,
     #[serde(default)]
+    pub copilot_key_to_menu: Option<bool>,
+    #[serde(default)]
     pub wifi_adapter_name: String,
     #[serde(default)]
     pub takeover_oem: bool,
@@ -486,6 +488,7 @@ impl Default for AppConfig {
             osd_scale: default_osd_scale(),
             osd_position: default_osd_position(),
             fn_lock_enabled: false,
+            copilot_key_to_menu: None,
             wifi_adapter_name: String::new(),
             takeover_oem: false,
 
@@ -1646,5 +1649,14 @@ mod regression_tests {
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
         fs::remove_file(path).unwrap();
         fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn copilot_key_to_menu_defaults_to_none_for_existing_configs() {
+        let cfg: AppConfig = serde_json::from_str("{}").unwrap();
+        assert_eq!(cfg.copilot_key_to_menu, None);
+
+        let cfg_on: AppConfig = serde_json::from_str(r#"{"copilot_key_to_menu": true}"#).unwrap();
+        assert_eq!(cfg_on.copilot_key_to_menu, Some(true));
     }
 }

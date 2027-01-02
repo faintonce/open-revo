@@ -75,6 +75,7 @@ export component MainWindow inherits Window {
     in-out property <bool> has_water_cooler: false;
     in-out property <bool> has_win_lock: true;
     in-out property <bool> has_fn_lock: true;
+    in-out property <bool> has_copilot_key: false;
     in-out property <bool> miniled_supported: false;
     in-out property <bool> miniled_enabled: false;
 
@@ -86,13 +87,13 @@ export component MainWindow inherits Window {
     in-out property <int> cpu_mhz: 2392;
     in-out property <string> cpu_watts_text: "16.8 W";
     in-out property <int> cpu_usage: 3;
-    in-out property <string> cpu_name: "Intel Core i9-14900HX";
+    in-out property <string> cpu_name: "-";
 
     in-out property <int> gpu_temp: 51;
     in-out property <int> gpu_mhz: 555;
     in-out property <string> gpu_watts_text: "22.4 W";
     in-out property <int> gpu_usage: 15;
-    in-out property <string> gpu_name: "RTX 4090 Laptop GPU";
+    in-out property <string> gpu_name: "-";
 
     in-out property <int> cpu_rpm: 2746;
     in-out property <int> gpu_rpm: 2635;
@@ -124,6 +125,7 @@ export component MainWindow inherits Window {
     in-out property <bool> osd_enabled: true;
     in-out property <bool> win_locked: false;
     in-out property <bool> fn_locked: false;
+    in-out property <bool> copilot_to_menu: false;
 
     // Builtin Module Visibility & Custom Plugins
     in-out property <int> active_tab: 0;
@@ -293,6 +295,7 @@ export component MainWindow inherits Window {
     callback osd_toggled();
     callback win_lock_toggled();
     callback fn_lock_toggled();
+    callback copilot_key_toggled();
     callback keep_awake_toggled();
     callback turn_off_screen_clicked();
     callback autostart_toggled();
@@ -739,6 +742,10 @@ export component MainWindow inherits Window {
         can_experimental_igpu_unlock: root.can_experimental_igpu_unlock;
         unlock_igpu(unlock) => { root.unlock_igpu(unlock); }
 
+        oem_installed: root.oem_installed;
+        oem_running: root.oem_running;
+        oem_toggled => { root.oem_toggled(); }
+
         redraw_tick: root.redraw_tick;
         app_version: root.app_version;
         update_channel: root.update_channel;
@@ -925,6 +932,8 @@ export component MainWindow inherits Window {
         osd_enabled: root.osd_enabled;
         win_locked: root.win_locked;
         fn_locked: root.fn_locked;
+        has_copilot_key: root.has_copilot_key;
+        copilot_to_menu: root.copilot_to_menu;
         keep_awake: root.keep_awake;
 
         toggle_wifi => { root.wifi_toggled(); }
@@ -935,6 +944,7 @@ export component MainWindow inherits Window {
         toggle_osd => { root.osd_toggled(); }
         toggle_win_lock => { root.win_lock_toggled(); }
         toggle_fn_lock => { root.fn_lock_toggled(); }
+        toggle_copilot_key => { root.copilot_key_toggled(); }
         toggle_keep_awake => { root.keep_awake_toggled(); }
         turn_off_screen => { root.turn_off_screen_clicked(); }
 

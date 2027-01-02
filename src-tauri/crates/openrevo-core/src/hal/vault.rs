@@ -26,10 +26,13 @@ mod tests {
             assert_eq!(driver::IOCTL_ECWRITE, 0x9C40A48C);
             assert!(ec::ADDR_STATUS_BYTE > 1000 && ec::ADDR_STATUS_BYTE < 4096);
             assert!(ec::ADDR_PROJECT_ID > 1000 && ec::ADDR_PROJECT_ID < 4096);
+            assert!(ec::ADDR_COPILOT_KEY > 1000 && ec::ADDR_COPILOT_KEY < 4096);
             assert!(ec::ADDR_BATTERY_PROTECTION_MODE > 1000 && ec::ADDR_BATTERY_PROTECTION_MODE < 4096);
             assert_eq!(mask::TRIGGER_WINLOCK, 1);
             assert_eq!(mask::STATUS_WINLOCK, 1);
             assert_eq!(mask::STATUS_FANBOOST, 4);
+            assert_eq!(mask::COPILOT_KEY_BITMASK, 4);
+            assert_eq!(mask::COPILOT_KEY_SUPPORT_BITMASK, 1);
             assert_eq!(ite::ITE_VID, 0x048D);
             assert_eq!(cooler::CMD_FILL_WATER, 25);
             assert_eq!(cooler::CMD_SET_FAN, 27);

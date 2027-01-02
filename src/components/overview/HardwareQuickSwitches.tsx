@@ -24,6 +24,7 @@ export interface QuickSwitchesState {
   osd: boolean;
   win_key: boolean;
   fn_lock: boolean;
+  copilot_key: boolean;
   keep_awake: boolean;
 }
 
@@ -48,6 +49,7 @@ export const HardwareQuickSwitches: React.FC<HardwareQuickSwitchesProps> = ({
     osd: true,
     win_key: status.win_key_locked,
     fn_lock: false,
+    copilot_key: false,
     keep_awake: false,
   });
 
@@ -71,6 +73,7 @@ export const HardwareQuickSwitches: React.FC<HardwareQuickSwitchesProps> = ({
     let unlistenMic: (() => void) | undefined;
     let unlistenWinLock: (() => void) | undefined;
     let unlistenFnLock: (() => void) | undefined;
+    let unlistenCopilotKey: (() => void) | undefined;
     let unlistenKeepAwake: (() => void) | undefined;
 
     listen<boolean>('touchpad-state-changed', (event) => {
@@ -101,6 +104,10 @@ export const HardwareQuickSwitches: React.FC<HardwareQuickSwitchesProps> = ({
       setSwitches((prev) => ({ ...prev, fn_lock: event.payload }));
     }).then((fn) => { unlistenFnLock = fn; });
 
+    listen<boolean>('copilot-key-state-changed', (event) => {
+      setSwitches((prev) => ({ ...prev, copilot_key: event.payload }));
+    }).then((fn) => { unlistenCopilotKey = fn; });
+
     listen<boolean>('keep-awake-state-changed', (event) => {
       setSwitches((prev) => ({ ...prev, keep_awake: event.payload }));
     }).then((fn) => { unlistenKeepAwake = fn; });
@@ -114,6 +121,7 @@ export const HardwareQuickSwitches: React.FC<HardwareQuickSwitchesProps> = ({
       if (unlistenMic) unlistenMic();
       if (unlistenWinLock) unlistenWinLock();
       if (unlistenFnLock) unlistenFnLock();
+      if (unlistenCopilotKey) unlistenCopilotKey();
       if (unlistenKeepAwake) unlistenKeepAwake();
     };
   }, []);
@@ -301,6 +309,34 @@ export const HardwareQuickSwitches: React.FC<HardwareQuickSwitchesProps> = ({
               <span style={{ fontSize: '12px', fontWeight: 900, letterSpacing: '0.04em' }}>FN</span>
             </div>
             <div className="oem-switch-title">{switches.fn_lock ? trText('Fn锁定') : 'F1-F12'}</div>
+          </div>
+        )}
+
+        {/* 8b. Copilot 键 (默认开启=高亮，关闭=转为菜单键；仅对支持该硬件特性的机型显示) */}
+        {status.support_flags?.has_copilot_key === true && (
+          <div
+            onClick={() => handleToggleSwitch('copilot_key')}
+            title={
+              !switches.copilot_key
+                ? trText('overview.copilot_default_tip')
+                : trText('overview.copilot_menu_tip')
+            }
+            className={`oem-switch-card ${!switches.copilot_key ? 'active' : ''} ${togglingSwitches.copilot_key ? 'opacity-60 cursor-wait' : ''}`}
+          >
+            <div className="oem-bracket-tl" />
+            <div className="oem-bracket-tr" />
+            <div className="oem-bracket-bl" />
+            <div className="oem-bracket-br" />
+
+            <div className="oem-icon-badge">
+              <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M7.2 5.2C5.2 5.2 3.8 6.6 3.3 8.5L2.2 13.2C1.7 15.2 3.2 17.2 5.3 17.2H8.6C10.1 17.2 11.4 16.1 11.8 14.6L13.1 9.4C13.6 7.1 11.9 5.2 9.5 5.2H7.2Z" />
+                <path d="M16.8 18.8C18.8 18.8 20.2 17.4 20.7 15.5L21.8 10.8C22.3 8.8 20.8 6.8 18.7 6.8H15.4C13.9 6.8 12.6 7.9 12.2 9.4L10.9 14.6C10.4 16.9 12.1 18.8 14.5 18.8H16.8Z" />
+              </svg>
+            </div>
+            <div className="oem-switch-title">
+              {trText('overview.copilot_key')}
+            </div>
           </div>
         )}
 

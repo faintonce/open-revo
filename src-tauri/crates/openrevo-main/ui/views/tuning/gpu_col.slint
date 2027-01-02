@@ -8,7 +8,7 @@ export component GpuTuningCol inherits Rectangle {
     border-color: AppTheme.border_subtle;
 
     // GPU Props
-    in-out property <string> gpu_name: "NVIDIA GeForce RTX 4090 Laptop GPU";
+    in-out property <string> gpu_name: "-";
     in-out property <bool> super_perf: true;
     in-out property <int> core_offset: 0;        // 0 .. +gpu_core_offset_max MHz
     in-out property <int> mem_offset: 0;         // -gpu_mem_offset_max .. +gpu_mem_offset_max MHz

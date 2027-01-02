@@ -295,23 +295,6 @@ pub fn spawn_hardware_state_restore(ec_for_restore: crate::driver::ec_bridge::Sh
             let ec = ec_for_restore.lock();
             ec.set_power_mode(effective_power_mode);
 
-            // Legacy residual cleanup: earlier builds wrote 0x0770=4 or 0x0770=5 (ADDR_BATTERY_PLATFORM_OVERRIDE)
-            // which breaks Fn keys on gaming laptops. The new Platform4-Gate method no longer uses this register.
-            // Auto-detect and neutralize stale values from old installs before applying the battery limit.
-            if let Some(override_val) = crate::driver::wmi_ec::wmi_read_ec(crate::driver::wmi_ec::ADDR_BATTERY_PLATFORM_OVERRIDE) {
-                if override_val == 4 || override_val == 5 {
-                    crate::driver::wmi_ec::wmi_write_ec(
-                        crate::driver::wmi_ec::ADDR_BATTERY_PLATFORM_OVERRIDE,
-                        crate::driver::wmi_ec::BATTERY_OVERRIDE_RESET_VALUE,
-                    );
-                    crate::log_info!(
-                        "POWER_RESTORE",
-                        "Legacy residual detected: ADDR_BATTERY_PLATFORM_OVERRIDE was {} (old build artifact). Neutralized to 0xFF.",
-                        override_val
-                    );
-                }
-            }
-
             if cfg.battery_limit < 95 || cfg.battery_hardware_limit_enabled {
                 ec.set_battery_limit(cfg.battery_limit);
             }
@@ -403,6 +386,16 @@ pub fn spawn_hardware_state_restore(ec_for_restore: crate::driver::ec_bridge::Sh
             if v != target_v {
                 crate::driver::wmi_ec::wmi_write_ec(crate::driver::wmi_ec::ADDR_FN_LOCK, target_v);
                 crate::log_info!("POWER_RESTORE", "Startup restored persistent Fn Lock state: enabled={}", cfg.fn_lock_enabled);
+            }
+        }
+        // Restore Copilot-to-Menu key state on supported hardware only when user explicitly configured it
+        if let Some(target_menu) = cfg.copilot_key_to_menu {
+            if crate::driver::wmi_ec::get_hardware_support_flags().has_copilot_key {
+                if let Err(e) = crate::driver::wmi_ec::set_copilot_key_menu_mode_hw(target_menu) {
+                    crate::log_warn!("POWER_RESTORE", "Startup Copilot key restore failed: {}", e);
+                } else {
+                    crate::log_info!("POWER_RESTORE", "Startup restored persistent Copilot-to-Menu state: enabled={}", target_menu);
+                }
             }
         }
         // Restore Keep Awake state from persistent config

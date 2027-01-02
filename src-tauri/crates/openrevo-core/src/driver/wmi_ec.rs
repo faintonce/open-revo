@@ -495,12 +495,189 @@ pub fn send_winkey_lock_trigger() -> bool {
     trigger_ec_action(TRIGGER_WINLOCK)
 }
 
+/// Minimum UEFI NVRAM `APVersionCheck` generation required for EC Copilot-to-Menu support.
+pub const COPILOT_KEY_MIN_AP_VERSION: u8 = 24;
+
+/// Official Control Center exclusion list of 24+ gen `BIOS_PROJECT_ID`s that physically lack a Copilot key.
+const EXCLUDED_COPILOT_BIOS_PROJECT_IDS: &[&str] = &[
+    "IDO", "IDE", "IDX", "IDN", "IDM", "IDQ", "IDP", "IDR2",
+];
+
+/// Returns true if the given OEM `BIOS_PROJECT_ID` is in the official exclusion list
+/// of 24+ gen models without a physical Copilot key.
+pub fn is_excluded_copilot_bios_project_id(bios_project_id: &str) -> bool {
+    let trimmed = bios_project_id.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    EXCLUDED_COPILOT_BIOS_PROJECT_IDS
+        .iter()
+        .any(|&excluded| trimmed.eq_ignore_ascii_case(excluded))
+}
+
+/// Pure eligibility evaluator for UEFI NVRAM generation and optional OEM `BIOS_PROJECT_ID`.
+/// Matches official Control Center gating: requires `ap_version >= 24 || is_50_series`,
+/// excludes known non-Copilot project IDs when present, and allows `None` on clean Windows installs.
+pub fn evaluate_copilot_key_firmware_eligibility(
+    ap_version: u8,
+    is_50_series: bool,
+    bios_project_id: Option<&str>,
+) -> bool {
+    if ap_version < COPILOT_KEY_MIN_AP_VERSION && !is_50_series {
+        return false;
+    }
+    if let Some(pid) = bios_project_id {
+        if is_excluded_copilot_bios_project_id(pid) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Pure hardware support evaluator combining UEFI NVRAM generation, optional OEM `BIOS_PROJECT_ID`,
+/// and the EC Copilot key register presence bit (`COPILOT_KEY_SUPPORT_BITMASK`).
+pub fn evaluate_copilot_key_ec_support(
+    ap_version: u8,
+    is_50_series: bool,
+    bios_project_id: Option<&str>,
+    ec_reg_val: Option<u8>,
+) -> bool {
+    if !evaluate_copilot_key_firmware_eligibility(ap_version, is_50_series, bios_project_id) {
+        return false;
+    }
+    ec_reg_val.is_some_and(|val| (val & COPILOT_KEY_SUPPORT_BITMASK) != 0)
+}
+
+/// Pure read-modify-write helper for the Copilot-to-Menu EC register bit, preserving all sibling bits.
+pub fn compute_copilot_key_reg_value(current: u8, to_menu: bool) -> u8 {
+    if to_menu {
+        current | COPILOT_KEY_BITMASK
+    } else {
+        current & !COPILOT_KEY_BITMASK
+    }
+}
+
+/// Gated RMW helper: returns `Some(target)` only when the EC hardware presence bit
+/// (`COPILOT_KEY_SUPPORT_BITMASK`) is set, or `None` when unsupported to prevent writes.
+pub fn compute_gated_copilot_key_reg_value(current: u8, to_menu: bool) -> Option<u8> {
+    if (current & COPILOT_KEY_SUPPORT_BITMASK) == 0 {
+        return None;
+    }
+    Some(compute_copilot_key_reg_value(current, to_menu))
+}
+
+/// Caches immutable UEFI NVRAM generation and OEM `BIOS_PROJECT_ID` eligibility once per process
+/// so periodic switch polls do not repeatedly adjust Win32 privileges or read SPI Flash NVRAM.
+/// Intentionally avoids calling `get_hardware_support_flags()` to prevent `OnceLock` re-entrancy.
+fn is_copilot_key_firmware_eligible() -> bool {
+    static CACHED_FIRMWARE_ELIGIBLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CACHED_FIRMWARE_ELIGIBLE.get_or_init(|| {
+        let Ok(nvram) = crate::driver::uefi_nvram::read_active_nvram() else {
+            return false;
+        };
+        let bios_project_id = crate::system::model_engine::read_registry_bios_project_id();
+        evaluate_copilot_key_firmware_eligibility(
+            nvram.ap_version,
+            nvram.is_50_series,
+            bios_project_id.as_deref(),
+        )
+    })
+}
+
+/// Fast non-EC gating shared by Copilot key capability, read, and write entry points.
+fn is_copilot_key_platform_eligible() -> bool {
+    if ADDR_COPILOT_KEY == 0 {
+        return false;
+    }
+    if crate::hal::declarative::load_matched_manifest().is_some() {
+        return false;
+    }
+    if crate::hal::platform_probe::is_ultrabook() {
+        return false;
+    }
+    if !(is_acpi_driver_available() || crate::hal::platform_probe::is_tongfang_family()) {
+        return false;
+    }
+    is_copilot_key_firmware_eligible()
+}
+
+/// Returns true when the current machine is an eligible Tongfang/MECHREVO 24+ gen platform
+/// (confirmed via UEFI NVRAM and optional OEM `BIOS_PROJECT_ID` exclusion) whose EC Copilot key
+/// register asserts the hardware presence bit (`COPILOT_KEY_SUPPORT_BITMASK`).
+pub fn is_copilot_key_ec_supported() -> bool {
+    if !is_copilot_key_platform_eligible() {
+        return false;
+    }
+    wmi_read_ec(ADDR_COPILOT_KEY).is_some_and(|val| (val & COPILOT_KEY_SUPPORT_BITMASK) != 0)
+}
+
+/// Read current Copilot key mode from EC (`true` = Context Menu key, `false` = default Copilot key).
+/// Performs a single EC read after platform/firmware gating and verifies the hardware presence bit.
+pub fn is_copilot_key_menu_mode_hw() -> Option<bool> {
+    if !is_copilot_key_platform_eligible() {
+        return None;
+    }
+    let val = wmi_read_ec(ADDR_COPILOT_KEY)?;
+    if (val & COPILOT_KEY_SUPPORT_BITMASK) == 0 {
+        return None;
+    }
+    Some((val & COPILOT_KEY_BITMASK) != 0)
+}
+
+/// Switch Copilot key hardware mode via atomic EC read-modify-write with readback verification.
+/// Refuses to issue any EC write IOCTL when platform gating fails or the hardware presence bit is clear.
+pub fn set_copilot_key_menu_mode_hw(to_menu: bool) -> Result<bool, String> {
+    if !is_copilot_key_platform_eligible() {
+        return Err("Copilot key EC toggle is not supported on this platform".to_string());
+    }
+    let mut before_val: Option<u8> = None;
+    let mut unsupported_reg: Option<u8> = None;
+    let modified = wmi_modify_ec(ADDR_COPILOT_KEY, |cur| {
+        before_val = Some(cur);
+        match compute_gated_copilot_key_reg_value(cur, to_menu) {
+            Some(target) => target,
+            None => {
+                unsupported_reg = Some(cur);
+                cur // Returning unchanged value ensures wmi_modify_ec skips the write IOCTL
+            }
+        }
+    });
+    if let Some(cur) = unsupported_reg {
+        return Err(format!(
+            "Copilot key EC feature presence bit is not set on this hardware (reg=0x{:02X})",
+            cur
+        ));
+    }
+    let before = before_val.ok_or_else(|| "Failed to read Copilot key EC register".to_string())?;
+    if modified.is_none() {
+        return Err("Failed to write Copilot key EC register".to_string());
+    }
+    let after = wmi_read_ec(ADDR_COPILOT_KEY)
+        .ok_or_else(|| "Failed to read back Copilot key EC register".to_string())?;
+    let actual = (after & COPILOT_KEY_BITMASK) != 0;
+    if actual != to_menu {
+        return Err(format!(
+            "Copilot key EC readback mismatch: expected to_menu={}, got {} (reg=0x{:02X})",
+            to_menu, actual, after
+        ));
+    }
+    crate::log_info!(
+        "EC_SWITCH",
+        "Copilot key mode set to {}: before=0x{:02X}, after=0x{:02X}",
+        if to_menu { "Menu" } else { "Copilot" },
+        before,
+        after
+    );
+    Ok(actual)
+}
+
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct HardwareSupportFlags {
     pub has_fan_boost: bool,
     pub has_lightbar: bool,
     pub has_win_lock: bool,
     pub has_fn_lock: bool,
+    pub has_copilot_key: bool,
     pub has_battery_limit: bool,
     pub is_rgb_keyboard: bool,
     pub has_water_cooler: bool,
@@ -513,6 +690,7 @@ impl Default for HardwareSupportFlags {
             has_lightbar: true,
             has_win_lock: true,
             has_fn_lock: true,
+            has_copilot_key: false,
             has_battery_limit: true,
             is_rgb_keyboard: true,
             has_water_cooler: false,
@@ -545,6 +723,7 @@ pub fn get_hardware_support_flags() -> HardwareSupportFlags {
                 has_lightbar: false,
                 has_win_lock: true,
                 has_fn_lock: manifest.capabilities.fn_lock,
+                has_copilot_key: false,
                 has_battery_limit: manifest.capabilities.battery_charge_limit,
                 is_rgb_keyboard: is_rgb,
                 has_water_cooler: manifest.capabilities.water_cooling,
@@ -557,6 +736,7 @@ pub fn get_hardware_support_flags() -> HardwareSupportFlags {
                 has_lightbar: false,
                 has_win_lock: true,
                 has_fn_lock: false,
+                has_copilot_key: false,
                 has_battery_limit: true,
                 is_rgb_keyboard: false,
                 has_water_cooler: false,
@@ -570,6 +750,7 @@ pub fn get_hardware_support_flags() -> HardwareSupportFlags {
         } else {
             (raw_cooler_status & 0x10) != 0
         } || crate::driver::ble_cooler::find_paired_water_cooler_mac().is_some();
+        let has_copilot_key = is_copilot_key_ec_supported();
 
         if let Some(bytes) = wmi_batch_read_ec(&[ADDR_SUPPORT_BYTE1, ADDR_SUPPORT_BYTE2]) {
             if bytes.len() == 2 {
@@ -581,6 +762,7 @@ pub fn get_hardware_support_flags() -> HardwareSupportFlags {
                         has_lightbar: (byte1 & 0x40) != 0,
                         has_win_lock: (byte1 & 0x20) != 0,
                         has_fn_lock: true,
+                        has_copilot_key,
                         has_battery_limit: (byte2 & 0x40) != 0,
                         is_rgb_keyboard: (byte2 & 0x04) != 0 || crate::driver::ite_lighting::IteLightingManager::probe_keyboard_device_exists(),
                         has_water_cooler,
@@ -590,6 +772,7 @@ pub fn get_hardware_support_flags() -> HardwareSupportFlags {
         }
         let mut def = HardwareSupportFlags::default();
         def.has_water_cooler = has_water_cooler;
+        def.has_copilot_key = has_copilot_key;
         def
     })
 }
@@ -1219,6 +1402,94 @@ mod tests {
         // Literal Celsius 92 -> 92C
         let target = if 92u8 <= 30 { 100u8.saturating_sub(92) } else { 92 };
         assert_eq!(target, 92);
+    }
+
+    #[test]
+    fn test_excluded_copilot_bios_project_id() {
+        for pid in ["IDO", "IDE", "IDX", "IDN", "IDM", "IDQ", "IDP", "IDR2"] {
+            assert!(is_excluded_copilot_bios_project_id(pid), "Expected {} to be excluded", pid);
+        }
+        assert!(is_excluded_copilot_bios_project_id(" ide "));
+        assert!(is_excluded_copilot_bios_project_id("\tidr2\n"));
+        assert!(is_excluded_copilot_bios_project_id("IdO"));
+
+        assert!(!is_excluded_copilot_bios_project_id("TRX1"));
+        assert!(!is_excluded_copilot_bios_project_id("IDB"));
+        assert!(!is_excluded_copilot_bios_project_id("ID"));
+        assert!(!is_excluded_copilot_bios_project_id("IDR"));
+        assert!(!is_excluded_copilot_bios_project_id("IDR20"));
+        assert!(!is_excluded_copilot_bios_project_id(""));
+        assert!(!is_excluded_copilot_bios_project_id("   "));
+    }
+
+    #[test]
+    fn test_evaluate_copilot_key_ec_support() {
+        // 50-series OemMagicVariable (ap_version 25/26, or 0 when is_50_series=true) + EC Bit 0 set -> true
+        assert!(evaluate_copilot_key_ec_support(25, true, None, Some(0x01)));
+        assert!(evaluate_copilot_key_ec_support(26, true, None, Some(0x05)));
+        assert!(evaluate_copilot_key_ec_support(0, true, None, Some(0x01)));
+        assert!(evaluate_copilot_key_ec_support(0, true, None, Some(0x05)));
+
+        // Gen 24 UniWillVariable (ap_version = 24, is_50_series = false) + EC Bit 0 set -> true
+        assert!(evaluate_copilot_key_ec_support(24, false, None, Some(0x01)));
+        assert!(evaluate_copilot_key_ec_support(24, false, None, Some(0x05)));
+
+        // Gen 23 (e.g. Yaoshi 16 Super, ap_version = 23, is_50_series = false) -> false regardless of EC value
+        assert!(!evaluate_copilot_key_ec_support(23, false, None, Some(0x01)));
+        assert!(!evaluate_copilot_key_ec_support(23, false, None, Some(0x05)));
+        assert!(!evaluate_copilot_key_ec_support(23, false, None, Some(0x00)));
+
+        // EC Bit 0 clear (0x00 or 0x04) or unreadable (None) -> false even on 50-series
+        assert!(!evaluate_copilot_key_ec_support(25, true, None, Some(0x00)));
+        assert!(!evaluate_copilot_key_ec_support(25, true, None, Some(0x04)));
+        assert!(!evaluate_copilot_key_ec_support(25, true, None, None));
+        assert!(!evaluate_copilot_key_ec_support(24, false, None, Some(0x00)));
+
+        // Excluded BIOS_PROJECT_IDs -> false even when NVRAM & EC Bit 0 pass
+        for pid in ["IDO", " ide ", "IDX", "IDN", "IDM", "IDQ", "IDP", "IDR2", "idr2"] {
+            assert!(
+                !evaluate_copilot_key_ec_support(25, true, Some(pid), Some(0x01)),
+                "Excluded BIOS_PROJECT_ID {:?} must disable Copilot key support",
+                pid
+            );
+        }
+
+        // Non-excluded BIOS_PROJECT_IDs and None (clean Windows without OEM CC) -> true when NVRAM & EC Bit 0 pass
+        assert!(evaluate_copilot_key_ec_support(25, true, Some("TRX1"), Some(0x01)));
+        assert!(evaluate_copilot_key_ec_support(25, true, Some("IDB"), Some(0x05)));
+        assert!(evaluate_copilot_key_ec_support(25, true, Some(""), Some(0x01)));
+        assert!(evaluate_copilot_key_ec_support(25, true, None, Some(0x01)));
+    }
+
+    #[test]
+    fn test_compute_copilot_key_reg_value_preserves_other_bits() {
+        assert_eq!(compute_copilot_key_reg_value(0x01, true), 0x05);
+        assert_eq!(compute_copilot_key_reg_value(0x05, false), 0x01);
+        assert_eq!(compute_copilot_key_reg_value(0xA1, true), 0xA5);
+        assert_eq!(compute_copilot_key_reg_value(0xA5, false), 0xA1);
+        assert_eq!(compute_copilot_key_reg_value(0x05, true), 0x05);
+        assert_eq!(compute_copilot_key_reg_value(0x01, false), 0x01);
+        // Hardware presence Bit 0 remains preserved across both toggle directions
+        assert_ne!(compute_copilot_key_reg_value(0x01, true) & COPILOT_KEY_SUPPORT_BITMASK, 0);
+        assert_ne!(compute_copilot_key_reg_value(0x05, false) & COPILOT_KEY_SUPPORT_BITMASK, 0);
+    }
+
+    #[test]
+    fn test_compute_gated_copilot_key_reg_value() {
+        // Unsupported register values (Bit 0 clear) must return None so no write IOCTL is issued
+        assert_eq!(compute_gated_copilot_key_reg_value(0x00, true), None);
+        assert_eq!(compute_gated_copilot_key_reg_value(0x00, false), None);
+        assert_eq!(compute_gated_copilot_key_reg_value(0x04, true), None);
+        assert_eq!(compute_gated_copilot_key_reg_value(0x04, false), None);
+        assert_eq!(compute_gated_copilot_key_reg_value(0xFE, true), None);
+
+        // Supported register values (Bit 0 set) toggle only Bit 2 and preserve Bit 0 + sibling bits
+        assert_eq!(compute_gated_copilot_key_reg_value(0x01, true), Some(0x05));
+        assert_eq!(compute_gated_copilot_key_reg_value(0x05, false), Some(0x01));
+        assert_eq!(compute_gated_copilot_key_reg_value(0x05, true), Some(0x05));
+        assert_eq!(compute_gated_copilot_key_reg_value(0x01, false), Some(0x01));
+        assert_eq!(compute_gated_copilot_key_reg_value(0xA1, true), Some(0xA5));
+        assert_eq!(compute_gated_copilot_key_reg_value(0xA5, false), Some(0xA1));
     }
 }
 

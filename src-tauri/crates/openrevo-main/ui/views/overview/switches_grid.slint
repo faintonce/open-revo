@@ -13,6 +13,8 @@ export component DashboardSwitchesGrid inherits Rectangle {
     in-out property <bool> osd_enabled: true;
     in-out property <bool> win_locked: false;
     in-out property <bool> fn_locked: false;
+    in-out property <bool> has_copilot_key: false;
+    in-out property <bool> copilot_to_menu: false;
     in-out property <bool> keep_awake: false;
 
     callback toggle_wifi();
@@ -23,6 +25,7 @@ export component DashboardSwitchesGrid inherits Rectangle {
     callback toggle_osd();
     callback toggle_win_lock();
     callback toggle_fn_lock();
+    callback toggle_copilot_key();
     callback toggle_keep_awake();
     callback turn_off_screen();
 
@@ -290,6 +293,35 @@ export component DashboardSwitchesGrid inherits Rectangle {
                         font-size: 10.5px;
                         font-weight: fn_locked ? 700 : 500;
                         color: fn_locked ? #38bdf8 : AppTheme.text_primary;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+
+            // 8b. Copilot 键 (默认开启=高亮，关闭=转为菜单键；仅对支持该硬件特性的机型显示)
+            if has_copilot_key : btn_copilot := Rectangle {
+                border-radius: 6px;
+                background: !copilot_to_menu ? #38bdf818 : AppTheme.surface_card;
+                border-width: 1px;
+                border-color: !copilot_to_menu ? #38bdf880 : AppTheme.border_subtle;
+                t_copilot := TouchArea { mouse-cursor: pointer; clicked => { toggle_copilot_key(); } }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../../assets/icons/copilot.svg");
+                            width: 22px;
+                            height: 22px;
+                            colorize: !copilot_to_menu ? #38bdf8 : AppTheme.text_secondary;
+                        }
+                    }
+                    Text {
+                        text: AppI18n.tr(AppI18n.rev, "overview.copilot_key");
+                        font-size: 10.5px;
+                        font-weight: !copilot_to_menu ? 700 : 500;
+                        color: !copilot_to_menu ? #38bdf8 : AppTheme.text_primary;
                         horizontal-alignment: center;
                     }
                 }
