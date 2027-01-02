@@ -143,6 +143,20 @@ pub fn handle(action: &str, val: &serde_json::Value, ui: &MainWindow) -> bool {
             if let Some(tgp) = val.get("base_tgp").and_then(|v| v.as_i64()) {
                 ui.set_base_tgp(tgp as i32);
             }
+            if let Some(target) = val.get("custom_super_perf_ctgp") {
+                let display = if target.is_object() {
+                    crate::SuperPerfCtgpDisplay {
+                        available: true,
+                        base_tgp_watts: target["base_tgp_watts"].as_i64().unwrap_or_default() as i32,
+                        offset_watts: target["offset_watts"].as_i64().unwrap_or_default() as i32,
+                        db_watts: target["db_watts"].as_i64().unwrap_or_default() as i32,
+                        total_tgp_watts: target["total_tgp_watts"].as_i64().unwrap_or_default() as i32,
+                    }
+                } else {
+                    crate::SuperPerfCtgpDisplay::default()
+                };
+                ui.set_custom_super_perf_ctgp(display);
+            }
             if let Some(s_ctgp) = val.get("supports_ctgp").and_then(|v| v.as_bool()) {
                 ui.set_supports_ctgp(s_ctgp);
             }

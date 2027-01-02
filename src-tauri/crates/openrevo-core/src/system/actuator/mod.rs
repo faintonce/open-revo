@@ -75,7 +75,8 @@ impl UnifiedPowerActuator {
 
         let created = if gpu_caps.is_full_power {
             crate::log_info!("ACTUATOR", "Classified GPU as Full-Power Architecture (Base={}W, Max={}W, Delta={}W, pending={})", base_w, total_w, max_db, gpu_caps.is_pending);
-            let pipeline = FullPowerPipeline::new(base_w, max_db);
+            let ctgp_offset = gpu_caps.custom_super_perf_ctgp.map_or(0, |target| target.offset_watts);
+            let pipeline = FullPowerPipeline::new(base_w, max_db, ctgp_offset);
             Arc::new(Self {
                 arch: GpuArchType::FullPower,
                 is_pending: gpu_caps.is_pending,
@@ -113,10 +114,37 @@ impl UnifiedPowerActuator {
         offset_watts: Option<u8>,
         label: &str,
     ) -> Result<UnifiedGpuStateTruth, String> {
+        self.apply_gpu_state_inner(super_perf, db_enable, db_watts, offset_watts, label, false)
+    }
+
+    pub fn apply_custom_gpu_state(
+        &self,
+        super_perf: Option<bool>,
+        db_enable: Option<bool>,
+        db_watts: Option<u8>,
+        offset_watts: Option<u8>,
+        label: &str,
+    ) -> Result<UnifiedGpuStateTruth, String> {
+        self.apply_gpu_state_inner(super_perf, db_enable, db_watts, offset_watts, label, true)
+    }
+
+    fn apply_gpu_state_inner(
+        &self,
+        super_perf: Option<bool>,
+        db_enable: Option<bool>,
+        db_watts: Option<u8>,
+        offset_watts: Option<u8>,
+        label: &str,
+        custom: bool,
+    ) -> Result<UnifiedGpuStateTruth, String> {
         let mut guard = self.pipeline.lock();
         let truth = match &mut *guard {
             PipelineVariant::FullPower(p) => {
-                let t = p.apply(super_perf, db_enable, db_watts, label)?;
+                let t = if custom {
+                    p.apply_custom(super_perf, db_enable, db_watts, label)?
+                } else {
+                    p.apply(super_perf, db_enable, db_watts, label)?
+                };
                 UnifiedGpuStateTruth::FullPower(t)
             }
             PipelineVariant::WideCtgp(p) => {

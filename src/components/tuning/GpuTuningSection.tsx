@@ -72,20 +72,23 @@ export const GpuTuningSection: React.FC<GpuTuningSectionProps> = ({
   const rawBase = effectiveSuperPerf
     ? baseMaxWatts
     : (gpuCtgpEnabled ? (gpuCtgpWatts ?? baseMaxWatts) : baseMaxWatts);
+  const customCtgpTarget = effectiveSuperPerf && !isModeLocked
+    ? capabilities?.custom_super_perf_ctgp
+    : undefined;
   const currentBaseWatts = isPending ? 0 : Math.max(floorWatts, Math.min(baseMaxWatts, rawBase));
 
   const maxDbCap = capabilities?.max_db_watts ?? (presets?.max_db || 0);
 
-  // When Super Perf is ON, DB is locked ON at max cap
-  // When Super Perf is OFF, DB follows user toggle and slider
-  const effectiveDbEnabled = effectiveSuperPerf ? true : gpuDbEnabled;
+  const effectiveDbEnabled = customCtgpTarget
+    ? customCtgpTarget.db_watts > 0
+    : effectiveSuperPerf || gpuDbEnabled;
   const currentDbWatts = isPending
     ? 0
-    : effectiveDbEnabled
+    : customCtgpTarget?.db_watts ?? (effectiveDbEnabled
       ? (effectiveSuperPerf ? maxDbCap : Math.min(gpuDbWatts, maxDbCap))
-      : 0;
+      : 0);
 
-  const totalCalculatedTgp = currentBaseWatts + currentDbWatts;
+  const totalCalculatedTgp = customCtgpTarget?.total_tgp_watts ?? (currentBaseWatts + currentDbWatts);
   const warnCoreThreshold = Math.max(150, Math.round(gpuCoreOffsetMax * 0.6));
   const warnMemThreshold = Math.max(500, Math.round(gpuMemOffsetMax * 0.5));
 
@@ -363,7 +366,7 @@ export const GpuTuningSection: React.FC<GpuTuningSectionProps> = ({
                 max={isPending ? 1 : maxDbCap}
                 step="1"
                 disabled={gpuSuperPerf || !gpuDbEnabled || isPending}
-                value={isPending ? 1 : (gpuSuperPerf ? maxDbCap : Math.min(gpuDbWatts, maxDbCap))}
+                value={isPending ? 1 : (effectiveSuperPerf ? Math.max(5, currentDbWatts) : Math.min(gpuDbWatts, maxDbCap))}
                 onChange={(e) => onChangeDbWatts(parseInt(e.target.value, 10))}
                 style={{
                   width: '100%',
@@ -400,7 +403,9 @@ export const GpuTuningSection: React.FC<GpuTuningSectionProps> = ({
               {isPending ? '--' : `${totalCalculatedTgp} W`}
             </span>
             <span style={{ fontSize: '10.5px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-              {isPending ? trText('(显卡冷启动检测中...)') : `(基础 ${currentBaseWatts}W + DB ${currentDbWatts}W)`}
+              {isPending ? trText('(显卡冷启动检测中...)') : customCtgpTarget
+                ? `(${customCtgpTarget.base_tgp_watts} W + cTGP ${customCtgpTarget.offset_watts} W)`
+                : `(基础 ${currentBaseWatts}W + DB ${currentDbWatts}W)`}
             </span>
           </div>
         )}

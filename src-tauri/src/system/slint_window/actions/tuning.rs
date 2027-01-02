@@ -101,12 +101,14 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
                 sync_slint_tuning_state();
                 return true;
             }
-            mutate_active_preset_profile(|p| p.gpu_super_perf = !p.gpu_super_perf);
             let cfg = crate::system::config::load_config();
             let bounds = super::super::sync::compute_tuning_bounds(&cfg);
-            let enabled = cfg.custom_profile.gpu_super_perf;
-            let db_enabled = if enabled { true } else { cfg.custom_profile.gpu_db_enabled };
-            let db_watts = if enabled {
+            let enabled = !cfg.custom_profile.gpu_super_perf;
+            let ampere_ctgp = crate::driver::gpu_bridge::probe_gpu_tuning_capabilities()
+                .custom_super_perf_ctgp.is_some();
+            let force_db = enabled && !ampere_ctgp;
+            let db_enabled = force_db || cfg.custom_profile.gpu_db_enabled;
+            let db_watts = if force_db {
                 max_db_watts as u8
             } else {
                 cfg.custom_profile.gpu_db_watts.min(max_db_watts as u8)
@@ -137,7 +139,7 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
             } else {
                 None
             };
-            let _ = crate::commands::tuning_cmd::apply_live_custom_tweak_internal(
+            match crate::commands::tuning_cmd::apply_live_custom_tweak_internal(
                 app,
                 None,
                 None,
@@ -152,7 +154,16 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
                 Some(mem_offset),
                 None,
                 None,
-            );
+            ) {
+                Ok(()) => mutate_active_preset_profile(|profile| profile.gpu_super_perf = enabled),
+                Err(err) => {
+                    crate::log_warn!("EC_TUNING", "Super Performance update failed: {}", err);
+                    if ampere_ctgp && enabled {
+                        mutate_active_preset_profile(|profile| profile.gpu_super_perf = false);
+                    }
+                }
+            }
+            sync_slint_tuning_state();
             true
         }
         "tuning_set_core_offset" => {

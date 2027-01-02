@@ -106,10 +106,12 @@ pub fn refresh_factory_power_presets(_has_gpu: bool) -> FactoryPowerPresets {
     let max_db = if drv_db > 0 {
         drv_db
     } else if let Some(ref s) = profile.factory_specs {
-        if is_ampere_30_series && s.base_tgp <= 140 {
+        if s.max_db > 0 {
+            s.max_db.clamp(5, 35)
+        } else if is_ampere_30_series {
             15
         } else {
-            s.max_db.clamp(5, 35)
+            25
         }
     } else if is_ampere_30_series {
         15

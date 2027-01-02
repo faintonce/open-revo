@@ -471,11 +471,7 @@ pub fn sync_active_machine_profile(profiles: &mut Vec<ModelProfile>) -> bool {
         let max_db = if drv_db > 0 {
             drv_db
         } else if target.max_db >= 5 && target.max_db <= 35 {
-            if is_ampere_30_series && target.base_tgp <= 140 {
-                15
-            } else {
-                target.max_db
-            }
+            target.max_db
         } else if is_ampere_30_series {
             15
         } else {
