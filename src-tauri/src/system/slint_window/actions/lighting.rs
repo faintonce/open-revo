@@ -172,13 +172,14 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
                 .filter_map(|v| v.as_str())
                 .filter_map(crate::driver::lighting::parse_hex_rgb)
                 .collect();
-            if colors.len() != 6 {
-                crate::log_warn!("LIGHTING", "Ignoring invalid single-zone cycle palette (expected six RGB colors)");
+            if colors.is_empty() {
+                crate::log_warn!("LIGHTING", "Ignoring empty/invalid single-zone cycle palette");
                 return true;
             }
-            crate::driver::lighting::set_ec_cycle_colors(colors.clone());
+            crate::driver::lighting::set_ec_cycle_colors(colors);
+            let normalized = crate::driver::lighting::get_ec_cycle_colors();
             let mut cfg = crate::system::config::load_config();
-            cfg.kb_cycle_colors = colors.iter().map(|[r, g, b]| format!("#{:02X}{:02X}{:02X}", r, g, b)).collect();
+            cfg.kb_cycle_colors = normalized.iter().map(|[r, g, b]| format!("#{:02X}{:02X}{:02X}", r, g, b)).collect();
             crate::system::config::save_config(&cfg);
             let st = global_lm.state.lock().clone();
             if st.kb_enabled && st.kb_effect == 4 {

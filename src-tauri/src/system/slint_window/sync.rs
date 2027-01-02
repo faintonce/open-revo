@@ -651,6 +651,11 @@ pub fn sync_slint_lighting_state() {
         "is_four_zone": is_four_zone,
         "is_single_zone": is_single_zone,
         "is_single_color": is_single_color,
+        "kb_speed_max": if is_single_zone {
+            crate::driver::lighting::ec_cycle_speed_levels().saturating_sub(1)
+        } else {
+            4
+        },
     }));
 
     let status = lm.get_runtime_status();

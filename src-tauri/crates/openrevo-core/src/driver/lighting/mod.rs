@@ -22,8 +22,34 @@ use crate::driver::wmi_ec::{
     ADDR_TRIGGER_BYTE, ADDR_RGB_CONTROL, ADDR_RGB_RED, ADDR_RGB_GREEN, ADDR_RGB_BLUE,
 };
 
-/// EC 单区「轮换」软件循环的代次：递增即让所有正在运行的轮换线程退出
-static EC_CYCLE_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// EC 单区「轮换」软件循环的代次与单一受控后台线程状态
+struct EcCycleWorkerState {
+    epoch: u64,
+    active: bool,
+    interval_ms: u64,
+    palette: Vec<[u8; 3]>,
+    started: bool,
+}
+
+static EC_CYCLE_WORKER: std::sync::OnceLock<(std::sync::Mutex<EcCycleWorkerState>, std::sync::Condvar)> =
+    std::sync::OnceLock::new();
+/// 串行化 EC 单区 RGB + trigger 整帧写入，防止旧帧与模式切换交错
+static EC_SINGLE_ZONE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn ec_cycle_worker() -> &'static (std::sync::Mutex<EcCycleWorkerState>, std::sync::Condvar) {
+    EC_CYCLE_WORKER.get_or_init(|| {
+        (
+            std::sync::Mutex::new(EcCycleWorkerState {
+                epoch: 0,
+                active: false,
+                interval_ms: EC_CYCLE_INTERVALS_MS[2],
+                palette: EC_CYCLE_DEFAULT_COLORS.to_vec(),
+                started: false,
+            }),
+            std::sync::Condvar::new(),
+        )
+    })
+}
 
 /// EC 单区「轮换」的 8 档帧间隔（毫秒）。档位越大越快，两端对齐官方控制台实测端点
 /// （最慢 ≈1421ms、最快 ≈341ms，中间等间隔）。只有同方单分区 EC 键盘使用这张表。
@@ -122,56 +148,105 @@ pub fn get_ec_cycle_colors() -> Vec<[u8; 3]> {
     ec_cycle_colors_slot().lock().clone()
 }
 
-fn stop_ec_color_cycle() {
-    EC_CYCLE_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+pub fn stop_ec_color_cycle() {
+    let (mu, cv) = ec_cycle_worker();
+    let mut state = mu.lock().unwrap_or_else(|e| e.into_inner());
+    state.epoch = state.epoch.wrapping_add(1);
+    state.active = false;
+    cv.notify_all();
 }
 
-/// EC 单区「六色轮换」：软件逐帧写 RGB 三通道 + 触发锁存逐帧生效
+/// EC 单区「六色轮换」：单一受控工作线程逐帧写 RGB 三通道 + 触发锁存，并持有整帧锁避免竞态
 fn start_ec_color_cycle(interval_ms: u64) {
     let interval = interval_ms.max(20);
-    stop_ec_color_cycle();
     let palette = ec_cycle_colors_slot().lock().clone();
-    // 领取唯一代次：只有代次仍等于自己的线程才有权写 EC，旧线程自动失效
-    let my_epoch = EC_CYCLE_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-    std::thread::spawn(move || {
-        let still_current = || EC_CYCLE_EPOCH.load(std::sync::atomic::Ordering::SeqCst) == my_epoch;
-        let palette = if palette.is_empty() {
-            EC_CYCLE_DEFAULT_COLORS.to_vec()
-        } else {
-            palette
-        };
-        let mut idx = 0usize;
-        while still_current() {
-            // 背光被关闭时暂停下发，恢复供电后自动续播
-            let powered_off = crate::driver::wmi_ec::wmi_read_ec(ADDR_BACKLIGHT_WHITE)
-                .map(|v| (v & 0x02) != 0)
-                .unwrap_or(false);
-            if powered_off {
-                std::thread::sleep(Duration::from_millis(interval));
-                continue;
-            }
-            if !still_current() {
-                break;
-            }
-            let [r, g, b] = palette[idx % palette.len()];
-            let scale = |v: u8| -> u8 {
-                if v == 0 { 0 } else { ((v as u32 * 50) / 255).clamp(1, 50) as u8 }
-            };
-            let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_RED, scale(r));
-            let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_GREEN, scale(g));
-            let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_BLUE, scale(b));
-            if let Some(trig) = crate::driver::wmi_ec::wmi_read_ec(ADDR_TRIGGER_BYTE) {
-                let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_TRIGGER_BYTE, (trig & !0x80) | 0x20);
-            }
-            idx = idx.wrapping_add(1);
-            std::thread::sleep(Duration::from_millis(interval));
+    let palette = if palette.is_empty() {
+        EC_CYCLE_DEFAULT_COLORS.to_vec()
+    } else {
+        palette
+    };
+
+    let (mu, cv) = ec_cycle_worker();
+    let should_spawn = {
+        let mut state = mu.lock().unwrap_or_else(|e| e.into_inner());
+        state.epoch = state.epoch.wrapping_add(1);
+        state.active = true;
+        state.interval_ms = interval;
+        state.palette = palette;
+        let spawn = !state.started;
+        if spawn {
+            state.started = true;
         }
-    });
+        cv.notify_all();
+        spawn
+    };
+
+    if !should_spawn {
+        return;
+    }
+
+    std::thread::Builder::new()
+        .name("ec-single-zone-cycle".into())
+        .spawn(move || {
+            let (mu, cv) = ec_cycle_worker();
+            let mut idx = 0usize;
+            let mut last_epoch = 0u64;
+            loop {
+                let (my_epoch, wait_ms, color) = {
+                    let mut state = mu.lock().unwrap_or_else(|e| e.into_inner());
+                    while !state.active {
+                        state = cv.wait(state).unwrap_or_else(|e| e.into_inner());
+                    }
+                    if state.epoch != last_epoch {
+                        last_epoch = state.epoch;
+                        idx = 0;
+                    }
+                    let color = state.palette[idx % state.palette.len()];
+                    (state.epoch, state.interval_ms.max(20), color)
+                };
+
+                {
+                    let _frame_guard = EC_SINGLE_ZONE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+                    let still_current = {
+                        let state = mu.lock().unwrap_or_else(|e| e.into_inner());
+                        state.active && state.epoch == my_epoch
+                    };
+                    if !still_current {
+                        continue;
+                    }
+                    // 背光读取失败时跳过本帧，避免把未知硬件状态误判为已通电
+                    let powered_on = crate::driver::wmi_ec::wmi_read_ec(ADDR_BACKLIGHT_WHITE)
+                        .map(|v| (v & 0x02) == 0)
+                        .unwrap_or(false);
+                    if powered_on {
+                        let [r, g, b] = color;
+                        let scale = |v: u8| -> u8 {
+                            if v == 0 { 0 } else { ((v as u32 * 50) / 255).clamp(1, 50) as u8 }
+                        };
+                        let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_RED, scale(r));
+                        let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_GREEN, scale(g));
+                        let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_BLUE, scale(b));
+                        if let Some(trig) = crate::driver::wmi_ec::wmi_read_ec(ADDR_TRIGGER_BYTE) {
+                            let next_trig = (trig & !crate::hal::vault::mask::TRIGGER_RGB_RAINBOW)
+                                | crate::hal::vault::mask::TRIGGER_RGB_KB;
+                            let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_TRIGGER_BYTE, next_trig);
+                        }
+                        idx = idx.wrapping_add(1);
+                    }
+                }
+
+                let mut state = mu.lock().unwrap_or_else(|e| e.into_inner());
+                if state.active && state.epoch == my_epoch {
+                    let _ = cv.wait_timeout(state, Duration::from_millis(wait_ms));
+                }
+            }
+        })
+        .ok();
 }
 
 pub type SharedIteLightingManager = Arc<IteLightingManager>;
 
-/// 单色白光机型 `BACKLIGHT_WHITE`（EC H2RAM 0x78C）的目标值。
+/// 单色白光机型 `ADDR_BACKLIGHT_WHITE` 的目标值。
 ///
 /// 寄存器语义来自无界白灯机型实测：
 /// - `bit1`   = 电源禁用位：1 关 / 0 开（只改亮度位不会真的灭灯）
@@ -721,6 +796,7 @@ impl IteLightingManager {
             }
         }
 
+        let _frame_guard = EC_SINGLE_ZONE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let cur_trigger_byte = crate::driver::wmi_ec::wmi_read_ec(ADDR_TRIGGER_BYTE).unwrap_or(0);
         if !is_on {
             stop_ec_color_cycle();
@@ -728,7 +804,8 @@ impl IteLightingManager {
             let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_RED, 0);
             let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_GREEN, 0);
             let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_BLUE, 0);
-            let next_trigger = (cur_trigger_byte & !0x80) | 0x20;
+            let next_trigger = (cur_trigger_byte & !crate::hal::vault::mask::TRIGGER_RGB_RAINBOW)
+                | crate::hal::vault::mask::TRIGGER_RGB_KB;
             let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_TRIGGER_BYTE, next_trigger);
         } else if effect == 3 {
             // 单区呼吸（EC 硬件）：RGB_CONTROL 低 3 位 = 固定色码，先停掉软件轮换
@@ -737,7 +814,8 @@ impl IteLightingManager {
             let code = ec_breath_code(r, g, b);
             let cur_ctrl = crate::driver::wmi_ec::wmi_read_ec(ADDR_RGB_CONTROL).unwrap_or(0);
             let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_CONTROL, (cur_ctrl & 0xF8) | code);
-            let next_trigger = (cur_trigger_byte & !0x80) | 0x20;
+            let next_trigger = (cur_trigger_byte & !crate::hal::vault::mask::TRIGGER_RGB_RAINBOW)
+                | crate::hal::vault::mask::TRIGGER_RGB_KB;
             let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_TRIGGER_BYTE, next_trigger);
         } else if effect == 4 {
             // 六色轮换（软件驱动）：逐帧写 RGB + 触发锁存，8 档表决定帧间隔
@@ -753,10 +831,13 @@ impl IteLightingManager {
             let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_RED, r_val);
             let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_GREEN, g_val);
             let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_BLUE, b_val);
-            let next_trigger = cur_trigger_byte | 0x80 | 0x20;
+            let next_trigger = cur_trigger_byte
+                | crate::hal::vault::mask::TRIGGER_RGB_RAINBOW
+                | crate::hal::vault::mask::TRIGGER_RGB_KB;
             let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_TRIGGER_BYTE, next_trigger);
         } else {
-            // 单色常亮: 清除彩虹标志，写入色彩档位 (0..50 刻度) 并提交锁存
+            // 单色常亮: 必须先停掉软件轮换线程，再清除彩虹标志、写入色彩档位 (0..50 刻度) 并提交锁存
+            stop_ec_color_cycle();
             let (r, g, b) = parse_hex_color(color_hex);
             let (r_val, g_val, b_val) = if r == 255 && g == 255 && b == 255 {
                 (50u8, 40u8, 40u8) // 官方特制白光平衡
@@ -770,7 +851,8 @@ impl IteLightingManager {
             let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_GREEN, g_val);
             let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_RGB_BLUE, b_val);
 
-            let next_trigger = (cur_trigger_byte & !0x80) | 0x20;
+            let next_trigger = (cur_trigger_byte & !crate::hal::vault::mask::TRIGGER_RGB_RAINBOW)
+                | crate::hal::vault::mask::TRIGGER_RGB_KB;
             let _ = crate::driver::wmi_ec::wmi_write_ec(ADDR_TRIGGER_BYTE, next_trigger);
         }
         true

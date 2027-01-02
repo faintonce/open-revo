@@ -207,6 +207,9 @@ pub fn handle(action: &str, val: &serde_json::Value, ui: &MainWindow) -> bool {
             if let Some(sc) = val.get("is_single_color").and_then(|v| v.as_bool()) {
                 ui.set_is_single_color(sc);
             }
+            if let Some(max_speed) = val.get("kb_speed_max").and_then(|v| v.as_i64()) {
+                ui.set_kb_speed_max(max_speed.max(1) as i32);
+            }
             true
         }
         "sync_lighting_topology_status" => {
