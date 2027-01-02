@@ -218,13 +218,19 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
     let user_presets = active_profile.as_ref().and_then(|p| p.presets.as_ref());
     let has_user_presets = user_presets.is_some();
 
+    let is_gaming_chassis = !crate::hal::platform_probe::is_ultrabook();
+
     // On this Tongfang EC generation, the camera-cutoff register's Q-key white
     // override bit (0x40) is also the gate the firmware uses before honouring the
     // custom PL/TCC registers in Office/Balance/Turbo. Clearing it (as the native
     // factory branches do) makes the EC silently reload its ROM power table even
     // when ADDR_CUSTOM_MODE reads back 65. Keep it set only while user presets are
-    // active; the native factory path still clears it.
+    // active on gaming chassis (matching Custom mode's ultrabook guard); the
+    // native factory path still clears it.
     let prepare_custom_pl_gate = || {
+        if has_user_presets && !is_gaming_chassis {
+            return;
+        }
         if let Some(v) = wmi_ec::wmi_read_ec(wmi_ec::ADDR_CAMERA_CUTOFF) {
             let next = if has_user_presets {
                 v | wmi_ec::MASK_QKEY_WHITE_CAMERA_CUTOFF
@@ -235,51 +241,59 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
         }
     };
 
-    // Verify the user preset latch after fan/submode operations and, when needed,
-    // re-latch. The gate bit, custom-mode flag and PL registers must all survive
-    // the fan-table commit and (in Turbo) the BIOS turbo-submode command. Passing
-    // force=true re-asserts the complete latch unconditionally at the end of the
-    // branch so a late EC/BIOS reset cannot leave factory limits in effect.
+    // Verify and unconditionally re-assert the user preset latch after
+    // fan/submode operations so a late EC/BIOS reset cannot leave factory
+    // limits in effect. The gate bit, custom-mode flag and PL registers must
+    // all survive the fan-table commit and (in Turbo) the BIOS turbo-submode
+    // command. Logs WARN only when readback drift is actually observed.
     let verify_and_relatch_user_preset = |mode_code: u8,
                                            trigger_byte: u8,
                                            pl1: u16,
                                            pl2: u16,
                                            pl4: u16,
                                            tcc: u8,
-                                           label: &str,
-                                           force: bool| {
+                                           label: &str| {
         let (exp_pl1, exp_pl2, exp_pl4) = wmi_ec::compute_safe_pl_limits(pl1, pl2, pl4);
         let custom_mode = wmi_ec::wmi_read_ec(wmi_ec::ADDR_CUSTOM_MODE).unwrap_or(0);
         let camera_cutoff = wmi_ec::wmi_read_ec(wmi_ec::ADDR_CAMERA_CUTOFF).unwrap_or(0);
-        let gate_ok = (camera_cutoff & wmi_ec::MASK_QKEY_WHITE_CAMERA_CUTOFF) != 0;
+        let gate_ok = !is_gaming_chassis
+            || (camera_cutoff & wmi_ec::MASK_QKEY_WHITE_CAMERA_CUTOFF) != 0;
         let got_pl1 = wmi_ec::wmi_read_ec(wmi_ec::ADDR_CUSTOM_PL1).unwrap_or(0);
         let got_pl2 = wmi_ec::wmi_read_ec(wmi_ec::ADDR_CUSTOM_PL2).unwrap_or(0);
         let got_pl4 = wmi_ec::wmi_read_ec(wmi_ec::ADDR_CUSTOM_PL4).unwrap_or(0);
+        let drifted = custom_mode != 65
+            || !gate_ok
+            || got_pl1 != exp_pl1
+            || got_pl2 != exp_pl2
+            || got_pl4 != exp_pl4;
 
-        if !force && custom_mode == 65 && gate_ok && got_pl1 == exp_pl1 && got_pl2 == exp_pl2 && got_pl4 == exp_pl4 {
+        if drifted {
+            crate::log_warn!(
+                "POWER_MODE",
+                "{} preset latch drifted: custom_mode={} (want 65), camera_cutoff=0x{:02X} (want gate 0x{:02X}, gaming={}), PL={}/{}/{} (want {}/{}/{}); re-latching",
+                label, custom_mode, camera_cutoff, wmi_ec::MASK_QKEY_WHITE_CAMERA_CUTOFF,
+                is_gaming_chassis, got_pl1, got_pl2, got_pl4, exp_pl1, exp_pl2, exp_pl4
+            );
+        } else {
             crate::log_info!(
                 "POWER_MODE",
-                "{} preset latch verified: custom_mode=65, camera_cutoff=0x{:02X}, PL={}/{}/{}",
+                "{} preset latch verified (re-asserting for permanence): custom_mode=65, camera_cutoff=0x{:02X}, PL={}/{}/{}",
                 label, camera_cutoff, exp_pl1, exp_pl2, exp_pl4
             );
-            return;
         }
-
-        crate::log_warn!(
-            "POWER_MODE",
-            "{} preset latch {}: custom_mode={} (want 65), camera_cutoff=0x{:02X} (want gate 0x{:02X}), PL={}/{}/{} (want {}/{}/{}); re-latching",
-            label, if force { "re-asserted" } else { "drifted" }, custom_mode, camera_cutoff,
-            wmi_ec::MASK_QKEY_WHITE_CAMERA_CUTOFF, got_pl1, got_pl2, got_pl4, exp_pl1, exp_pl2, exp_pl4
-        );
 
         let custom_ok = wmi_ec::set_custom_mode_ec(true);
         set_ec_mode_index(mode_code);
-        let gate_ok = wmi_ec::wmi_modify_ec_mask(
-            wmi_ec::ADDR_CAMERA_CUTOFF,
-            wmi_ec::MASK_QKEY_WHITE_CAMERA_CUTOFF,
-            true,
-        )
-        .is_some();
+        let gate_write_ok = if is_gaming_chassis {
+            wmi_ec::wmi_modify_ec_mask(
+                wmi_ec::ADDR_CAMERA_CUTOFF,
+                wmi_ec::MASK_QKEY_WHITE_CAMERA_CUTOFF,
+                true,
+            )
+            .is_some()
+        } else {
+            true
+        };
         let pl_ok = wmi_ec::set_custom_pl_limits(pl1, pl2, pl4);
         let tcc_ok = wmi_ec::apply_preset_tcc_adaptive(tcc);
         let cur_trig = wmi_ec::wmi_read_ec(wmi_ec::ADDR_TRIGGER_BYTE).unwrap_or(0);
@@ -290,7 +304,7 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
         crate::log_info!(
             "POWER_MODE",
             "{} preset re-latched: custom_ok={}, gate_ok={}, pl_ok={}, tcc_ok={}, trig_ok={}",
-            label, custom_ok, gate_ok, pl_ok, tcc_ok, trig_ok
+            label, custom_ok, gate_write_ok, pl_ok, tcc_ok, trig_ok
         );
     };
 
@@ -389,7 +403,7 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
             }
             if let Some(p) = user_presets {
                 verify_and_relatch_user_preset(
-                    0x00, 0x28, p.office.pl1, p.office.pl2, p.office.pl4, p.office.temp_offset, "Office", true,
+                    0x00, 0x28, p.office.pl1, p.office.pl2, p.office.pl4, p.office.temp_offset, "Office",
                 );
             }
         }
@@ -497,7 +511,7 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
             }
             if let Some(p) = user_presets {
                 verify_and_relatch_user_preset(
-                    0x00, 0x20, p.balanced.pl1, p.balanced.pl2, p.balanced.pl4, p.balanced.temp_offset, "Balanced", true,
+                    0x00, 0x20, p.balanced.pl1, p.balanced.pl2, p.balanced.pl4, p.balanced.temp_offset, "Balanced",
                 );
             }
         }
@@ -615,7 +629,7 @@ pub fn apply_ec_hardware_mode(ui_mode: u8) {
             }
             if let Some(p) = user_presets {
                 verify_and_relatch_user_preset(
-                    0x10, 0x20, p.turbo.pl1, p.turbo.pl2, p.turbo.pl4, p.turbo.temp_offset, "Turbo", true,
+                    0x10, 0x20, p.turbo.pl1, p.turbo.pl2, p.turbo.pl4, p.turbo.temp_offset, "Turbo",
                 );
             }
         }
