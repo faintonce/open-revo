@@ -1390,6 +1390,14 @@ mod tests {
     }
 
     #[test]
+    fn test_openrevo_target_presets_are_not_clamped() {
+        // Current 苍龙 user targets all sit exactly at the hardware-safe PL4 = PL2 + 20W margin.
+        assert_eq!(compute_safe_pl_limits(30, 45, 65), (30, 45, 65));
+        assert_eq!(compute_safe_pl_limits(45, 85, 105), (45, 85, 105));
+        assert_eq!(compute_safe_pl_limits(65, 85, 105), (65, 85, 105));
+    }
+
+    #[test]
     fn test_tcc_conversion_rules() {
         // Offset 5 -> 95C
         let target = if 5u8 <= 30 { 100u8.saturating_sub(5) } else { 5 };
