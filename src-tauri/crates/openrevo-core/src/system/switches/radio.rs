@@ -162,40 +162,50 @@ pub fn get_realtime_wifi_state() -> Option<bool> {
     None
 }
 
-/// Auto-detect Wi-Fi/WLAN adapter name dynamically via netsh (5ms, zero PowerShell)
 /// 把配置里的无线电状态对齐到系统真实状态（只读 + 写配置 + 发事件，**不调用任何 set_***）。
 ///
 /// 用途：厂商 EC 在某些机型上会自己处理无线电开关（固件已经把 Wi-Fi 关了/开了），
 /// 我们只需要跟随记录，绝不能再切一次，否则会和固件打架。
 /// 返回是否有状态发生变化。
 pub fn sync_radio_state_from_system() -> bool {
-    let mut changed = false;
+    let mut cfg = crate::system::config::load_config();
+    let mut wifi_synced = None;
+    let mut bt_synced = None;
 
     if let Some(wifi) = get_realtime_wifi_state() {
-        let mut cfg = crate::system::config::load_config();
         if cfg.wifi_enabled != wifi {
             cfg.wifi_enabled = wifi;
-            crate::system::config::save_config(&cfg);
-            crate::event::emit_global("wifi-state-changed", serde_json::json!(wifi));
-            crate::log_info!("DEVICE_SWITCH", "Wi-Fi state synced from system: {}", wifi);
-            changed = true;
+            wifi_synced = Some(wifi);
         }
     }
 
-    if let Some(bt) = get_realtime_bluetooth_state() {
-        let mut cfg = crate::system::config::load_config();
+    // 仅当 WinRT 真实读到蓝牙状态时才回写，避免把 LAST_BT_STATE 的默认 true 当成真实值覆盖配置。
+    if let Some(bt) = get_native_bluetooth_radio_state() {
         if cfg.bluetooth_enabled != bt {
             cfg.bluetooth_enabled = bt;
-            crate::system::config::save_config(&cfg);
-            crate::event::emit_global("bluetooth-state-changed", serde_json::json!(bt));
-            crate::log_info!("DEVICE_SWITCH", "Bluetooth state synced from system: {}", bt);
-            changed = true;
+            bt_synced = Some(bt);
         }
     }
 
-    changed
+    if wifi_synced.is_none() && bt_synced.is_none() {
+        return false;
+    }
+
+    crate::system::config::save_config(&cfg);
+
+    if let Some(wifi) = wifi_synced {
+        crate::event::emit_global("wifi-state-changed", serde_json::json!(wifi));
+        crate::log_info!("DEVICE_SWITCH", "Wi-Fi state synced from system: {}", wifi);
+    }
+    if let Some(bt) = bt_synced {
+        crate::event::emit_global("bluetooth-state-changed", serde_json::json!(bt));
+        crate::log_info!("DEVICE_SWITCH", "Bluetooth state synced from system: {}", bt);
+    }
+
+    true
 }
 
+/// Auto-detect Wi-Fi/WLAN adapter name dynamically via netsh (5ms, zero PowerShell)
 pub fn get_or_detect_wifi_adapter(cfg: &mut crate::system::config::AppConfig) -> String {
     if !cfg.wifi_adapter_name.is_empty() {
         return cfg.wifi_adapter_name.clone();

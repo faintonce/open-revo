@@ -1,4 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use windows::core::{w, BSTR, VARIANT};
@@ -14,6 +15,9 @@ use windows::Win32::System::Wmi::{
 use crate::driver::ec_bridge::SharedEcBridge;
 
 static IS_RUNNING: AtomicBool = AtomicBool::new(false);
+/// 未知 ACPI 事件触发无线电状态同步的冷却时间戳，避免刷屏事件反复读取状态并发事件。
+static LAST_RADIO_SYNC: Mutex<Option<Instant>> = Mutex::new(None);
+const RADIO_SYNC_COOLDOWN: Duration = Duration::from_millis(800);
 
 const RPC_C_AUTHN_WINNT: u32 = 10;
 const RPC_C_AUTHZ_NONE: u32 = 0;
@@ -288,7 +292,20 @@ fn dispatch_acpi_event(
         _ => {
             // 未知码不等于「没事发生」：固件可能已经自己处理了无线电/飞行模式开关，
             // 这里只把真实状态同步回来（只读），绝不主动切换，避免与固件互相打架。
-            if super::super::system::switches::radio::sync_radio_state_from_system() {
+            // 0xA0-0xAF 等事件常成串刷出，800ms 冷却内只同步一次，避免重复配置读写与 WinRT 探测。
+            let should_try_sync = {
+                let mut last = LAST_RADIO_SYNC.lock().unwrap_or_else(|e| e.into_inner());
+                match *last {
+                    Some(t) if t.elapsed() < RADIO_SYNC_COOLDOWN => false,
+                    _ => {
+                        *last = Some(Instant::now());
+                        true
+                    }
+                }
+            };
+            if should_try_sync
+                && super::super::system::switches::radio::sync_radio_state_from_system()
+            {
                 crate::log_info!(
                     "WMI_LISTENER",
                     "Unknown ACPI event {} (0x{:X}) synced radio state from system",
