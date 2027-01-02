@@ -152,6 +152,10 @@ export component FullDashboard inherits Rectangle {
     in-out property <bool> cpu_supports_fppt: true;
     in-out property <bool> is_bld: false;
 
+    in-out property <bool> oem_installed: false;
+    in-out property <bool> oem_running: false;
+    callback oem_toggled();
+
     // Telemetry Props
     in-out property <int> cpu_temp: 64;
     in-out property <int> cpu_mhz: 2392;
@@ -674,6 +678,9 @@ export component FullDashboard inherits Rectangle {
                           (root.active_tab == 5 ? AppI18n.tr(AppI18n.rev, "shell.sub_plugins") :
                           (root.active_tab == 6 ? AppI18n.tr(AppI18n.rev, "shell.sub_system") : AppI18n.tr(AppI18n.rev, "shell.sub_sponsor"))))))));
 
+                oem_installed: root.oem_installed;
+                oem_running: root.oem_running;
+                toggle_oem => { root.oem_toggled(); }
                 toggle_theme => { root.toggle_theme(); }
                 collapse_to_mini => { root.collapse_to_mini(); }
                 toggle_fullscreen => { root.toggle_fullscreen(); }

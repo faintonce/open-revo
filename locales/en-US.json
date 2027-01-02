@@ -241,6 +241,7 @@
     "autostart": "Autostart",
     "takeover_oem": "Takeover OEM",
     "restore_oem": "Restore OEM",
+    "oem_not_detected": "OEM console not found",
     "expand_dashboard": "Full Dashboard",
     "gpu_mode_label": "GPU Mode:",
     "gpu_dgpu_full": "Discrete (dGPU)",

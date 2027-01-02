@@ -735,6 +735,10 @@ export component MainWindow inherits Window {
         width: 100%;
         height: 100%;
 
+        oem_installed: root.oem_installed;
+        oem_running: root.oem_running;
+        oem_toggled => { root.oem_toggled(); }
+
         redraw_tick: root.redraw_tick;
         app_version: root.app_version;
         update_channel: root.update_channel;
