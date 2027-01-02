@@ -13,6 +13,14 @@ pub mod display {
     pub const IOCTL_VIDEO_SET_DISPLAY_BRIGHTNESS: u32 = 0x0023049C;
 }
 
+/// Standard Windows SDK battery IOCTLs:
+/// CTL_CODE(FILE_DEVICE_BATTERY=0x29, func, METHOD_BUFFERED=0, FILE_READ_ACCESS=1)
+pub mod battery {
+    pub const IOCTL_BATTERY_QUERY_TAG: u32 = 0x00294040;
+    pub const IOCTL_BATTERY_QUERY_INFORMATION: u32 = 0x00294044;
+    pub const IOCTL_BATTERY_QUERY_STATUS: u32 = 0x0029404C;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

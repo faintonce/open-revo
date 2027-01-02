@@ -304,6 +304,11 @@ pub mod ec {
     pub const ADDR_MYFAN2_L3_DEFAULT: u16 = 0;
     pub const ADDR_MYFAN2_L4_DEFAULT: u16 = 0;
     pub const ADDR_MYFAN2_L5_DEFAULT: u16 = 0;
+    pub const ADDR_ADAPTER_WATTS: u16 = 0;
+    pub const ADDR_ADAPTER_WATTS_ALT: u16 = 0;
+    pub const ADDR_ADAPTER_RATED_WATTS: u16 = 0;
+    pub const ADDR_BATTERY_CYCLE_LOW: u16 = 0;
+    pub const ADDR_BATTERY_CYCLE_HIGH: u16 = 0;
 }
 
 pub mod mask {
@@ -347,6 +352,8 @@ pub mod mask {
     pub const BLD_BAT_CMD_BATTERY: u8 = 0x10;
     pub const BLD_BAT_RESULT_SUCCESS: u8 = 0x55;
     pub const MASK_LOCAL_DIMMING_SUPPORT: u8 = 0x01;
+    pub const MASK_ADAPTER_ROUND: u8 = 0x01;
+    pub const MASK_ADAPTER_TYPEC: u8 = 0x06;
 }
 
 pub mod driver {

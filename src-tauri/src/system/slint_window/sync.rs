@@ -459,12 +459,16 @@ pub fn sync_slint_power_state() {
     if let Some(app) = app_opt {
         let ec_state: tauri::State<crate::driver::ec_bridge::SharedEcBridge> = app.state();
         let info = crate::commands::power_cmd::read_power_settings(ec_state.inner());
+        let power_input = crate::system::power::battery_input::read_power_input();
         let (sleep_source, sleep_values) = resolve_sleep_guard_values(&cfg, info.is_ac_online);
         send_slint_ipc_message(serde_json::json!({
             "action": "sync_power_settings",
             "power_mode": cfg.power_mode,
             "battery_percent": info.battery_percent,
             "is_ac_online": info.is_ac_online,
+            "adapter_text": power_input.adapter_text(),
+            "charge_power_text": charge_power_text(&power_input),
+            "battery_cycle_count": power_input.battery_cycle_count.unwrap_or(0),
             "is_dc_online": crate::commands::power_cmd::is_dc_round_plugged_in(),
             "is_thin_and_light": crate::commands::power_cmd::is_thin_and_light_or_pure_igpu(),
             "unlock_battery_limit": cfg.unlock_battery_power_limit,
@@ -489,6 +493,7 @@ pub fn sync_slint_power_state() {
     } else {
         let cfg = crate::system::config::load_config();
         let (percent, is_ac, _) = crate::commands::power_cmd::get_live_power_status();
+        let power_input = crate::system::power::battery_input::read_power_input();
         let (sleep_source, sleep_values) = resolve_sleep_guard_values(&cfg, is_ac);
         let mode = if cfg.battery_limit >= 95 {
             "long_life"
@@ -502,6 +507,9 @@ pub fn sync_slint_power_state() {
             "power_mode": cfg.power_mode,
             "battery_percent": percent,
             "is_ac_online": is_ac,
+            "adapter_text": power_input.adapter_text(),
+            "charge_power_text": charge_power_text(&power_input),
+            "battery_cycle_count": power_input.battery_cycle_count.unwrap_or(0),
             "is_dc_online": crate::commands::power_cmd::is_dc_round_plugged_in(),
             "is_thin_and_light": crate::commands::power_cmd::is_thin_and_light_or_pure_igpu(),
             "unlock_battery_limit": cfg.unlock_battery_power_limit,
@@ -1106,6 +1114,26 @@ pub fn sync_slint_power_targets(power_mode: u8) {
     }));
 }
 
+/// 充放电功率文案：正值为充电、负值为放电，|功率| < 0.3W 视为无有效读数。
+fn charge_power_text(info: &crate::system::power::battery_input::PowerInputInfo) -> String {
+    match info.battery_rate_watts {
+        Some(raw) => {
+            let watts = (raw.abs() * 10.0).round() / 10.0;
+            if watts < 0.3 {
+                return String::new();
+            }
+            let cfg = crate::system::config::load_config();
+            let bundle = crate::system::i18n::load_locale_bundle(&cfg.locale);
+            let label = if raw > 0.0 {
+                bundle.pointer("/power/charging_label").and_then(|v| v.as_str()).unwrap_or("Charging")
+            } else {
+                bundle.pointer("/power/discharging_label").and_then(|v| v.as_str()).unwrap_or("Discharging")
+            };
+            format!("{} {:.1} W", label, watts)
+        }
+        None => String::new(),
+    }
+}
 
 /// 解析当前查看的睡眠策略来源（空值按当前供电），并取出该来源的六项真实状态
 fn resolve_sleep_guard_values(
