@@ -14,6 +14,14 @@ pub fn register(window: &MainWindow, ui_weak: slint::Weak<MainWindow>) {
         }
     });
 
+    // 核显模式极客解锁（与 WebView2 侧同一开关）
+    window.on_unlock_igpu(move |unlock| {
+        ipc::send_action_to_host(
+            "set_experimental_igpu_unlock",
+            serde_json::json!({ "unlock": unlock }),
+        );
+    });
+
     // Refresh Rate & Display Monitor
     let ui_cb = ui_weak.clone();
     window.on_refresh_rate_switched(move |hz| {

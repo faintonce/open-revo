@@ -35,6 +35,8 @@ export component MainWindow inherits Window {
     in-out property <string> gpu_mode: "dgpu";  // "igpu" | "hybrid" | "dgpu"
     in-out property <bool> is_tri_mode: true;
     in-out property <bool> is_safety_locked: false;
+    in-out property <bool> user_unlocked: false;
+    in-out property <bool> can_experimental_igpu_unlock: false;
     in-out property <bool> is_intel: true;
     in-out property <string> igpu_lock_reason: "";
     in-out property <int> refresh_rate: 240;    // 60, 144, 240
@@ -60,6 +62,7 @@ export component MainWindow inherits Window {
     in-out property <bool> ac_recovery_enabled: false;
     in-out property <bool> high_perf_scheme: true;
     in-out property <bool> sleep_guard_enabled: false;
+    in-out property <string> sleep_guard_source: "ac";
     in-out property <bool> sleep_disconnect_net: false;
     in-out property <bool> sleep_block_away: false;
     in-out property <bool> sleep_ignore_sysreq: false;
@@ -89,13 +92,13 @@ export component MainWindow inherits Window {
     in-out property <int> cpu_mhz: 2392;
     in-out property <string> cpu_watts_text: "16.8 W";
     in-out property <int> cpu_usage: 3;
-    in-out property <string> cpu_name: "Intel Core i9-14900HX";
+    in-out property <string> cpu_name: "-";
 
     in-out property <int> gpu_temp: 51;
     in-out property <int> gpu_mhz: 555;
     in-out property <string> gpu_watts_text: "22.4 W";
     in-out property <int> gpu_usage: 15;
-    in-out property <string> gpu_name: "RTX 4090 Laptop GPU";
+    in-out property <string> gpu_name: "-";
 
     in-out property <int> cpu_rpm: 2746;
     in-out property <int> gpu_rpm: 2635;
@@ -278,6 +281,7 @@ export component MainWindow inherits Window {
     callback apply_turbo_silent(bool);
     callback toggle_gpu_oc();
     callback gpu_mode_clicked(string, bool);
+    callback unlock_igpu(bool);
     callback refresh_rate_switched(int);
     callback auto_min_hz_toggled();
     callback brightness_changed(int);
@@ -626,8 +630,8 @@ export component MainWindow inherits Window {
     callback close_clicked();
 
     callback toggle_sleep_auto_office();
-    callback toggle_master_sleep_guard();
     callback toggle_sleep_guard_option(string);
+    callback select_sleep_guard_source(string);
     callback toggle_power_option(string);
     callback select_battery_mode(string);
 
@@ -738,6 +742,14 @@ export component MainWindow inherits Window {
     if root.is_expanded: FullDashboard {
         width: 100%;
         height: 100%;
+
+        user_unlocked: root.user_unlocked;
+        can_experimental_igpu_unlock: root.can_experimental_igpu_unlock;
+        unlock_igpu(unlock) => { root.unlock_igpu(unlock); }
+
+        oem_installed: root.oem_installed;
+        oem_running: root.oem_running;
+        oem_toggled => { root.oem_toggled(); }
 
         redraw_tick: root.redraw_tick;
         app_version: root.app_version;
@@ -893,11 +905,12 @@ export component MainWindow inherits Window {
         sleep_disable_wake_timers: root.sleep_disable_wake_timers;
         sleep_deep_sleep: root.sleep_deep_sleep;
         sleep_hibernate_30m: root.sleep_hibernate_30m;
+        sleep_guard_source: root.sleep_guard_source;
         sleep_auto_office: root.sleep_auto_office;
 
         toggle_sleep_auto_office => { root.toggle_sleep_auto_office(); }
-        toggle_master_sleep_guard => { root.toggle_master_sleep_guard(); }
         toggle_sleep_guard_option(opt) => { root.toggle_sleep_guard_option(opt); }
+        select_sleep_guard_source(src) => { root.select_sleep_guard_source(src); }
         toggle_power_option(opt) => { root.toggle_power_option(opt); }
         select_battery_mode(m) => { root.select_battery_mode(m); }
 

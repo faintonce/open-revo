@@ -238,6 +238,110 @@ fn clock_offset_buffer(domain_id: u32, delta_mhz: i32) -> Vec<u32> {
     words
 }
 
+/// P0 每个时钟域的偏移允许范围，来自驱动/VBIOS 上报的 `ParamDelta`。
+///
+/// 布局（每项 4 字节）：`DomainId, ClockType, IsEditable, DeltaValue, RangeMinimum, RangeMaximum, Data[5]`，
+/// 数值单位是 kHz。约定：下限向上取整、上限向下取整到 MHz，宁紧勿松。
+/// `IsEditable == 0` 时驱动不接受该域任何偏移，返回 `(0, 0)`；重复的 P0 或重复时钟域视为
+/// 结构歧义，返回 `None`。
+fn parse_pstates20_offset_ranges(words: &[u32]) -> Option<((i32, i32), (i32, i32))> {
+    const MAX_PSTATES: usize = 16;
+    const MAX_CLOCKS: usize = 8;
+    const PSTATE_WORDS: usize = 456 / 4;
+    const CLOCK_WORDS: usize = 44 / 4;
+
+    if words.len() != PSTATES20_SIZE_V2 / 4 || words[0] != PSTATES20_VER2 {
+        return None;
+    }
+    let num_pstates = words[2] as usize;
+    let num_clocks = words[3] as usize;
+    if !(1..=MAX_PSTATES).contains(&num_pstates) || !(1..=MAX_CLOCKS).contains(&num_clocks) {
+        return None;
+    }
+
+    let ceil_mhz = |khz: i32| {
+        let (q, r) = (khz / 1000, khz % 1000);
+        if r > 0 { q + 1 } else { q }
+    };
+    let floor_mhz = |khz: i32| {
+        let (q, r) = (khz / 1000, khz % 1000);
+        if r < 0 { q - 1 } else { q }
+    };
+
+    let mut ranges = None;
+    for pstate in 0..num_pstates {
+        let state_start = 5 + pstate * PSTATE_WORDS;
+        if words[state_start] != 0 {
+            continue; // 只看 P0
+        }
+        if ranges.is_some() {
+            return None; // Ambiguous P0 entries.
+        }
+
+        let mut core: Option<(i32, i32)> = None;
+        let mut memory: Option<(i32, i32)> = None;
+        for clock in 0..num_clocks {
+            let start = state_start + 2 + clock * CLOCK_WORDS;
+            let slot = match words[start] {
+                CLOCK_DOMAIN_GRAPHICS => &mut core,
+                CLOCK_DOMAIN_MEMORY => &mut memory,
+                _ => continue,
+            };
+            if slot.is_some() {
+                return None; // Duplicate requested clock domain.
+            }
+            let range = if words[start + 2] == 0 {
+                // bIsEditable == 0: the driver refuses offsets for this domain.
+                (0, 0)
+            } else {
+                let min = ceil_mhz(words[start + 4] as i32);
+                let max = floor_mhz(words[start + 5] as i32);
+                if max < min {
+                    return None;
+                }
+                (min, max)
+            };
+            slot.replace(range);
+        }
+
+        let (core_min, core_max) = core?;
+        let (mem_min, mem_max) = memory?;
+        ranges = Some(((core_min, core_max), (mem_min, mem_max)));
+    }
+    ranges
+}
+
+/// 驱动范围查询失败时使用的历史兜底范围（MHz）。并非对所有显卡都窄于硬件允许范围，
+/// 仅用于老驱动/非 NV 平台的兜底；正常路径以驱动上报的 `ParamDelta` 为准。
+pub const GPU_OC_CORE_OFFSET_FALLBACK_MHZ: (i32, i32) = (-500, 500);
+pub const GPU_OC_MEM_OFFSET_FALLBACK_MHZ: (i32, i32) = (-1000, 3000);
+
+/// 读取当前显卡允许的核心/显存偏移范围（MHz），由驱动与 VBIOS 上报，不是拍出来的常量。
+///
+/// 读取失败（老驱动 / 非 NV 平台）返回 `None`，调用方自行决定兜底值。
+pub fn get_gpu_clock_offset_ranges_mhz() -> Option<((i32, i32), (i32, i32))> {
+    let drv = get_driver()?;
+    let _guard = NVAPI_MUTEX.lock();
+
+    let mut words = vec![0u32; PSTATES20_SIZE_V2 / 4];
+    words[0] = PSTATES20_VER2;
+    let ret = unsafe { (drv.get_pstates20)(drv.primary_gpu_handle, words.as_mut_ptr().cast()) };
+    if ret != NVAPI_OK {
+        crate::log_warn!("NVAPI", "GetPstates20(V2) for offset ranges failed: code {}", ret);
+        return None;
+    }
+    parse_pstates20_offset_ranges(&words)
+}
+
+/// 与 get_gpu_clock_offset_ranges_mhz 相同，但读不到时返回保守兜底值。
+/// 调用方（GPU 桥接）用它做越界校验，保证老驱动上也有可用的判断依据。
+pub fn gpu_clock_offset_ranges_with_fallback_mhz() -> ((i32, i32), (i32, i32)) {
+    get_gpu_clock_offset_ranges_mhz().unwrap_or((
+        GPU_OC_CORE_OFFSET_FALLBACK_MHZ,
+        GPU_OC_MEM_OFFSET_FALLBACK_MHZ,
+    ))
+}
+
 /// Apply a single clock offset (Core or Memory) via NvAPI_GPU_SetPstates20
 /// domain_id: 0 = Graphics (Core), 4 = Memory
 /// delta_mhz: Frequency offset in MHz (-1000 ~ +1000)
@@ -792,6 +896,129 @@ mod pstates20_tests {
                 expected[40..44].copy_from_slice(&(mhz * 1000).to_le_bytes());
                 assert_eq!(actual, expected);
             }
+        }
+    }
+
+    /// 用 V2 结构构造一份带 range 的 P0，验证逐域读取。
+    fn v2_with_ranges(core_khz: (i32, i32), mem_khz: (i32, i32)) -> Vec<u32> {
+        let mut words = vec![0u32; PSTATES20_SIZE_V2 / 4];
+        words[0] = PSTATES20_VER2;
+        words[2] = 1;
+        words[3] = 2;
+        words[5] = 0;
+        let g = 7; // state_start + 2
+        words[g] = CLOCK_DOMAIN_GRAPHICS;
+        words[g + 2] = 1; // bIsEditable
+        words[g + 4] = core_khz.0 as u32;
+        words[g + 5] = core_khz.1 as u32;
+        let m = g + 11;
+        words[m] = CLOCK_DOMAIN_MEMORY;
+        words[m + 2] = 1; // bIsEditable
+        words[m + 4] = mem_khz.0 as u32;
+        words[m + 5] = mem_khz.1 as u32;
+        words
+    }
+
+    #[test]
+    fn reads_offset_ranges_per_domain() {
+        let words = v2_with_ranges((-1_000_000, 1_000_000), (-1_000_000, 3_000_000));
+        assert_eq!(
+            parse_pstates20_offset_ranges(&words),
+            Some(((-1000, 1000), (-1000, 3000)))
+        );
+    }
+
+    #[test]
+    fn offset_range_rounding_tightens_both_ends() {
+        // 1500.5 -> 1501（下限向上）、2999.999 -> 2999（上限向下）
+        let words = v2_with_ranges((1_500_500, 2_999_999), (1_000, 1_999));
+        assert_eq!(
+            parse_pstates20_offset_ranges(&words),
+            Some(((1501, 2999), (1, 1)))
+        );
+    }
+
+    #[test]
+    fn offset_range_rounding_handles_negative_non_integers() {
+        // (kHz bound as min, expected ceil) / (kHz bound as max, expected floor)
+        let cases: [(i32, i32, i32); 7] = [
+            (-1500, -1, -2),
+            (-1001, -1, -2),
+            (-1000, -1, -1),
+            (-999, 0, -1),
+            (-1, 0, -1),
+            (0, 0, 0),
+            (1, 1, 0),
+        ];
+        for (khz, ceil, floor) in cases {
+            let words = v2_with_ranges((khz, i32::MAX), (i32::MIN, khz));
+            assert_eq!(
+                parse_pstates20_offset_ranges(&words),
+                Some(((ceil, 2_147_483), (-2_147_483, floor))),
+                "khz={khz}"
+            );
+        }
+    }
+
+    #[test]
+    fn offset_range_rounding_handles_i32_bounds() {
+        // i32::MIN / 1000 = -2147483 (trunc), % 1000 = -648
+        let words = v2_with_ranges((i32::MIN, i32::MAX), (i32::MIN, i32::MAX));
+        assert_eq!(
+            parse_pstates20_offset_ranges(&words),
+            Some(((-2_147_483, 2_147_483), (-2_147_483, 2_147_483)))
+        );
+        // Sanity: min -> ceil, max -> floor without overflow or panic.
+        let words = v2_with_ranges((i32::MIN, 0), (0, i32::MAX));
+        assert_eq!(
+            parse_pstates20_offset_ranges(&words),
+            Some(((-2_147_483, 0), (0, 2_147_483)))
+        );
+    }
+
+    #[test]
+    fn offset_ranges_reject_duplicate_p0_and_domains() {
+        let mut words = v2_with_ranges((-1_000_000, 1_000_000), (-1_000_000, 1_000_000));
+        words[2] = 2; // numPstates = 2
+        words[(20 + 456) / 4] = 0; // second P0
+        let second = (20 + 456) / 4 + 2;
+        words[second] = CLOCK_DOMAIN_GRAPHICS;
+        words[second + 2] = 1;
+        words[second + 4] = (-1_000_000i32) as u32;
+        words[second + 5] = 1_000_000;
+        let memory = second + 11;
+        words[memory] = CLOCK_DOMAIN_MEMORY;
+        words[memory + 2] = 1;
+        words[memory + 4] = (-1_000_000i32) as u32;
+        words[memory + 5] = 1_000_000;
+        assert_eq!(parse_pstates20_offset_ranges(&words), None);
+
+        for domain in [CLOCK_DOMAIN_GRAPHICS, CLOCK_DOMAIN_MEMORY] {
+            let mut words = v2_with_ranges((-1_000_000, 1_000_000), (-1_000_000, 1_000_000));
+            words[3] = 3; // numClocks = 3
+            let dup = 7 + 2 * 11; // third clock slot
+            words[dup] = domain;
+            words[dup + 2] = 1;
+            words[dup + 4] = (-1_000_000i32) as u32;
+            words[dup + 5] = 1_000_000;
+            assert_eq!(parse_pstates20_offset_ranges(&words), None);
+        }
+    }
+
+    #[test]
+    fn offset_ranges_non_editable_domain_is_zero() {
+        for domain in [CLOCK_DOMAIN_GRAPHICS, CLOCK_DOMAIN_MEMORY] {
+            let mut words = v2_with_ranges((-1_000_000, 1_000_000), (-1_000_000, 1_000_000));
+            let g = 7;
+            let m = g + 11;
+            let slot = if domain == CLOCK_DOMAIN_GRAPHICS { g } else { m };
+            words[slot + 2] = 0; // bIsEditable = 0
+            let expected = if domain == CLOCK_DOMAIN_GRAPHICS {
+                Some(((0, 0), (-1000, 1000)))
+            } else {
+                Some(((-1000, 1000), (0, 0)))
+            };
+            assert_eq!(parse_pstates20_offset_ranges(&words), expected);
         }
     }
 }

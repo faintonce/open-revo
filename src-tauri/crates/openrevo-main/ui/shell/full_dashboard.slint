@@ -152,25 +152,32 @@ export component FullDashboard inherits Rectangle {
     in-out property <bool> cpu_supports_fppt: true;
     in-out property <bool> is_bld: false;
 
+    in-out property <bool> oem_installed: false;
+    in-out property <bool> oem_running: false;
+    callback oem_toggled();
+
     // Telemetry Props
     in-out property <int> cpu_temp: 64;
     in-out property <int> cpu_mhz: 2392;
     in-out property <string> cpu_watts_text: "16.8 W";
     in-out property <int> cpu_usage: 3;
-    in-out property <string> cpu_name: "Intel Core i9-14900HX";
+    in-out property <string> cpu_name: "-";
 
     in-out property <int> gpu_temp: 51;
     in-out property <int> gpu_mhz: 555;
     in-out property <string> gpu_watts_text: "22.4 W";
     in-out property <int> gpu_usage: 15;
-    in-out property <string> gpu_name: "RTX 4090 Laptop GPU";
+    in-out property <string> gpu_name: "-";
     in-out property <string> gpu_mode: "dgpu";
     in-out property <bool> is_tri_mode: true;
     in-out property <bool> is_safety_locked: false;
+    in-out property <bool> user_unlocked: false;
+    in-out property <bool> can_experimental_igpu_unlock: false;
     in-out property <bool> is_intel: true;
     in-out property <string> igpu_lock_reason: "";
     in-out property <int> brightness: 76;
     callback gpu_mode_clicked(string, bool);
+    callback unlock_igpu(bool);
     callback brightness_changed(int);
     callback set_tuning_enabled(bool);
     callback toggle_tuning_enabled();
@@ -355,6 +362,7 @@ export component FullDashboard inherits Rectangle {
     in-out property <bool> ac_recovery_enabled: false;
     in-out property <bool> high_perf_scheme: true;
     in-out property <bool> sleep_guard_enabled: false;
+    in-out property <string> sleep_guard_source: "ac";
     in-out property <bool> sleep_disconnect_net: false;
     in-out property <bool> sleep_block_away: false;
     in-out property <bool> sleep_ignore_sysreq: false;
@@ -364,8 +372,8 @@ export component FullDashboard inherits Rectangle {
     in-out property <bool> sleep_auto_office: false;
 
     callback toggle_sleep_auto_office();
-    callback toggle_master_sleep_guard();
     callback toggle_sleep_guard_option(string);
+    callback select_sleep_guard_source(string);
     callback toggle_power_option(string);
     callback select_battery_mode(string);
 
@@ -677,6 +685,9 @@ export component FullDashboard inherits Rectangle {
                           (root.active_tab == 5 ? AppI18n.tr(AppI18n.rev, "shell.sub_plugins") :
                           (root.active_tab == 6 ? AppI18n.tr(AppI18n.rev, "shell.sub_system") : AppI18n.tr(AppI18n.rev, "shell.sub_sponsor"))))))));
 
+                oem_installed: root.oem_installed;
+                oem_running: root.oem_running;
+                toggle_oem => { root.oem_toggled(); }
                 toggle_theme => { root.toggle_theme(); }
                 collapse_to_mini => { root.collapse_to_mini(); }
                 toggle_fullscreen => { root.toggle_fullscreen(); }
@@ -979,6 +990,9 @@ export component FullDashboard inherits Rectangle {
                 is_intel: root.is_intel;
                 is_thin_and_light: root.is_thin_and_light;
                 igpu_lock_reason: root.igpu_lock_reason;
+                user_unlocked: root.user_unlocked;
+                can_experimental_igpu_unlock: root.can_experimental_igpu_unlock;
+                unlock_igpu(unlock) => { root.unlock_igpu(unlock); }
                 gpu_name: root.gpu_name;
                 cpu_name: root.cpu_name;
                 gpu_temp: root.gpu_temp;
@@ -1098,11 +1112,12 @@ export component FullDashboard inherits Rectangle {
                 sleep_disable_wake_timers: root.sleep_disable_wake_timers;
                 sleep_deep_sleep: root.sleep_deep_sleep;
                 sleep_hibernate_30m: root.sleep_hibernate_30m;
+                sleep_guard_source: root.sleep_guard_source;
                 sleep_auto_office: root.sleep_auto_office;
 
                 toggle_sleep_auto_office => { root.toggle_sleep_auto_office(); }
-                toggle_master_sleep_guard => { root.toggle_master_sleep_guard(); }
                 toggle_sleep_guard_option(opt) => { root.toggle_sleep_guard_option(opt); }
+                select_sleep_guard_source(src) => { root.select_sleep_guard_source(src); }
                 toggle_power_option(opt) => { root.toggle_power_option(opt); }
                 select_battery_mode(mode) => { root.select_battery_mode(mode); }
             }
@@ -1317,6 +1332,10 @@ export component FullDashboard inherits Rectangle {
                 toggle_autostart => { root.toggle_autostart(); }
 
                 unlock_battery_limit: root.unlock_battery_limit;
+                user_unlocked: root.user_unlocked;
+                can_experimental_igpu_unlock: root.can_experimental_igpu_unlock;
+                igpu_lock_reason: root.igpu_lock_reason;
+                toggle_igpu_unlock(en) => { root.unlock_igpu(en); }
                 show_unlock_battery_confirm <=> root.show_unlock_battery_confirm;
                 toggling_unlock_battery: root.toggling_unlock_battery;
                 confirm_unlock_battery => { root.confirm_unlock_battery(); }

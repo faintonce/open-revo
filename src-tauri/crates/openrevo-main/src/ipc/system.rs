@@ -193,6 +193,12 @@ pub fn handle(action: &str, val: &serde_json::Value, ui: &MainWindow) -> bool {
             if let Some(locked) = val.get("is_safety_locked").and_then(|v| v.as_bool()) {
                 ui.set_is_safety_locked(locked);
             }
+            if let Some(unlocked) = val.get("user_unlocked").and_then(|v| v.as_bool()) {
+                ui.set_user_unlocked(unlocked);
+            }
+            if let Some(can_unlock) = val.get("can_experimental_igpu_unlock").and_then(|v| v.as_bool()) {
+                ui.set_can_experimental_igpu_unlock(can_unlock);
+            }
             if let Some(intel) = val.get("is_intel").and_then(|v| v.as_bool()) {
                 ui.set_is_intel(intel);
             }
