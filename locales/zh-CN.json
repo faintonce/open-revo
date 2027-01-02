@@ -462,7 +462,7 @@
     "db_balance_title": "平衡模式启用 GPU 动态功耗提升 (Dynamic Boost)",
     "full_power": "满血释放",
     "base_tgp": "基础 TGP",
-    "db_balance_desc": "允许独显在平衡模式下跑满出厂满血动态功耗；若关闭则限制为基础 TGP，优先让渡散热给 CPU",
+    "db_balance_desc": "允许独立显卡在平衡模式下跑满出厂满血动态功耗（推荐散热充裕的玩家开启）；若关闭则限制为基础 TGP，降低散热压力",
     "oc_core_title": "快捷 GPU OC 核心频率默认偏移",
     "oc_core_desc": "点击狂暴模式顶栏 GPU OC 开关时注入的核心频率，下次开启生效 (0 ~ 250 MHz)",
     "oc_mem_title": "快捷 GPU OC 显存频率默认偏移",

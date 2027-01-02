@@ -462,7 +462,7 @@
     "db_balance_title": "Enable Dynamic Boost in Balance Mode",
     "full_power": "Full Boost",
     "base_tgp": "Base TGP",
-    "db_balance_desc": "Allow dGPU full Dynamic Boost in Balance mode; disable to cap at base TGP for CPU thermal headroom",
+    "db_balance_desc": "Lets the discrete GPU use its full factory Dynamic Boost budget in Balanced mode (recommended when cooling is sufficient). When off it is limited to base TGP to lower thermal pressure.",
     "oc_core_title": "Quick GPU OC Core Offset",
     "oc_core_desc": "Core clock offset applied by the quick GPU OC toggle (0 ~ 250 MHz)",
     "oc_mem_title": "Quick GPU OC Memory Offset",
