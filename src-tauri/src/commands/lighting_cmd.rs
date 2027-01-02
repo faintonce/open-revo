@@ -70,10 +70,14 @@ pub fn apply_lighting_hardware_override_internal(
 ) -> Result<crate::driver::ite_lighting::LightingRuntimeStatus, String> {
     lighting_state.apply_hardware_override_and_reinit(override_cfg)?;
     let status = lighting_state.get_runtime_status();
+    let hw_info = get_keyboard_hardware_info_internal(lighting_state);
     if let Some(app) = app_handle {
         let _ = app.emit("lighting://runtime_status_changed", &status);
         let _ = app.emit("lighting://hardware_info_changed", ());
+        let _ = app.emit("lighting://topology_rehashed", &hw_info);
     }
+    // Synchronize native Slint GUI window if active
+    crate::system::slint_window::sync::sync_slint_lighting_state();
     Ok(status)
 }
 
@@ -128,9 +132,9 @@ pub fn get_keyboard_hardware_info_internal(
     let (has_logo, has_usb_logo, is_ec_logo) = if !contract.has_logo {
         (false, false, false)
     } else {
-        let ec_logo = crate::driver::lighting::IteLightingManager::is_ec_logo_supported();
-        let usb_logo = !ec_logo && crate::driver::lighting::IteLightingManager::probe_usb_logo_supported();
-        (ec_logo || usb_logo, usb_logo, ec_logo)
+        let usb_logo = crate::driver::lighting::IteLightingManager::probe_usb_logo_supported();
+        let ec_logo = !usb_logo && crate::driver::lighting::IteLightingManager::is_ec_logo_supported();
+        (usb_logo || ec_logo, usb_logo, ec_logo)
     };
 
     // 4. Keyboard Backlight Matrix: Routed by Constitution
@@ -161,7 +165,11 @@ pub fn get_keyboard_hardware_info_internal(
                 has_hinge,
                 is_ec_hinge,
                 is_four_zone: false,
-                description: "独立 ITE 8291 USB 全彩逐键 RGB 键盘".to_string(),
+                description: crate::system::i18n::lookup_or(
+                    &crate::system::i18n::get_active_locale_bundle(),
+                    "lighting.hw_desc_perkey",
+                    "ITE 8291 USB Per-Key RGB",
+                ),
                 brightness_level: cfg_brightness,
                 is_on: actually_active,
             }
@@ -182,7 +190,11 @@ pub fn get_keyboard_hardware_info_internal(
                 has_hinge,
                 is_ec_hinge,
                 is_four_zone,
-                description: "ITE 4区 RGB 幻彩背光键盘 (048D:CE00)".to_string(),
+                description: crate::system::i18n::lookup_or(
+                    &crate::system::i18n::get_active_locale_bundle(),
+                    "lighting.hw_desc_4zone",
+                    "ITE 4-Zone RGB (048D:CE00)",
+                ),
                 brightness_level: cfg_brightness,
                 is_on: actually_active,
             }
@@ -215,7 +227,11 @@ pub fn get_keyboard_hardware_info_internal(
                 has_hinge,
                 is_ec_hinge,
                 is_four_zone: false,
-                description: "主板 EC 单区 RGB 键盘 (全键同色调光)".to_string(),
+                description: crate::system::i18n::lookup_or(
+                    &crate::system::i18n::get_active_locale_bundle(),
+                    "lighting.hw_desc_1zone",
+                    "EC 1-Zone RGB Keyboard",
+                ),
                 brightness_level: effective_br,
                 is_on: is_hw_on,
             }
@@ -252,7 +268,11 @@ pub fn get_keyboard_hardware_info_internal(
                 has_hinge,
                 is_ec_hinge,
                 is_four_zone: false,
-                description: "单色白光背光键盘 (支持档位调节)".to_string(),
+                description: crate::system::i18n::lookup_or(
+                    &crate::system::i18n::get_active_locale_bundle(),
+                    "lighting.hw_desc_white",
+                    "White LED Backlit Keyboard",
+                ),
                 brightness_level: effective_br,
                 is_on: is_hw_on,
             }

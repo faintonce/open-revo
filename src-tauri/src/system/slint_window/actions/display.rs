@@ -27,12 +27,15 @@ pub fn handle(action: &str, val: &serde_json::Value, app: Option<&AppHandle>) ->
                     }
                 }
                 let restart = val.get("restart").and_then(|r| r.as_bool());
-                if let Some(app) = app {
+                let res = if let Some(app) = app {
                     let gpu_state: tauri::State<crate::driver::gpu_bridge::SharedGpuBridge> = app.state();
-                    let _ = crate::commands::hardware_cmd::set_gpu_mode(app.clone(), mode, restart, gpu_state);
+                    crate::commands::hardware_cmd::set_gpu_mode(app.clone(), mode, restart, gpu_state)
                 } else {
                     let gpu_state = crate::driver::gpu_bridge::get_global_gpu();
-                    let _ = crate::commands::tuning_cmd::set_gpu_mode_internal(mode, restart, &gpu_state);
+                    crate::commands::tuning_cmd::set_gpu_mode_internal(mode, restart, &gpu_state)
+                };
+                if let Err(err) = res {
+                    crate::log_error!("GPU_MODE", "Slint set_gpu_mode failed: {}", err);
                 }
                 sync_slint_display_state();
             }

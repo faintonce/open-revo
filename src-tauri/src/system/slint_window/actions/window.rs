@@ -43,6 +43,33 @@ pub fn handle(action: &str, val: &serde_json::Value, _app: Option<&AppHandle>) -
             sync_slint_lighting_state();
             sync_slint_water_state(None, None);
             sync_slint_plugins_state();
+            super::super::sync::sync_slint_i18n_tokens(None);
+            true
+        }
+        "change_locale" => {
+            if let Some(code) = val.get("code").and_then(|v| v.as_str()) {
+                let _ = crate::commands::system_cmd::apply_locale_change(code.to_string(), _app);
+            }
+            true
+        }
+        "open_locales_dir" => {
+            let _ = crate::commands::system_cmd::open_locales_dir();
+            true
+        }
+        "export_i18n_template" => {
+            if let Ok(_) = crate::system::i18n::export_i18n_template() {
+                let bundle = crate::system::i18n::get_active_locale_bundle();
+                let msg = crate::system::i18n::lookup_or(
+                    &bundle,
+                    "system.template_exported",
+                    "Template exported to locales folder",
+                );
+                super::super::sync::sync_slint_i18n_tokens(Some(&msg));
+            }
+            true
+        }
+        "refresh_locales" => {
+            super::super::sync::sync_slint_i18n_tokens(None);
             true
         }
         "window_moved" => {
@@ -245,30 +272,26 @@ pub fn handle(action: &str, val: &serde_json::Value, _app: Option<&AppHandle>) -
             let app = _app.cloned();
             let val = val.clone();
             tauri::async_runtime::spawn(async move {
-                if let Some(app) = app {
-                    let download_url = val.get("download_url").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                    let expected_sha256 = val.get("expected_sha256").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                    let filename = val.get("filename").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                    let is_installer = val.get("is_installer").and_then(|v| v.as_bool()).unwrap_or(false);
+                let download_url = val.get("download_url").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let expected_sha256 = val.get("expected_sha256").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let filename = val.get("filename").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let is_installer = val.get("is_installer").and_then(|v| v.as_bool()).unwrap_or(false);
 
-                    if !download_url.is_empty() && !expected_sha256.is_empty() && !filename.is_empty() {
-                        crate::log_info!("SLINT_MAIN", "Starting update download from Slint: {}", filename);
-                        if let Err(e) = crate::updater::download_and_install_update_cmd(
-                            app, download_url, expected_sha256, filename, is_installer
-                        ).await {
-                            crate::log_error!("UPDATER", "Slint update download/install failed: {}", e);
-                            send_slint_ipc_message(serde_json::json!({
-                                "action": "sync_update_result",
-                                "status": "error",
-                                "message": format!("升级失败: {}", e),
-                                "update": { "has_update": false }
-                            }));
-                        }
-                    } else {
-                        crate::log_warn!("UPDATER", "start_download_update received empty parameters");
+                if !download_url.is_empty() && !expected_sha256.is_empty() && !filename.is_empty() {
+                    crate::log_info!("SLINT_MAIN", "Starting update download from Slint: {}", filename);
+                    if let Err(e) = crate::updater::download_and_install_update(
+                        app, download_url, expected_sha256, filename, is_installer
+                    ).await {
+                        crate::log_error!("UPDATER", "Slint update download/install failed: {}", e);
+                        send_slint_ipc_message(serde_json::json!({
+                            "action": "sync_update_result",
+                            "status": "error",
+                            "message": format!("升级失败: {}", e),
+                            "update": { "has_update": false }
+                        }));
                     }
                 } else {
-                    crate::log_warn!("UPDATER", "start_download_update called without valid AppHandle");
+                    crate::log_warn!("UPDATER", "start_download_update received empty parameters");
                 }
             });
             true

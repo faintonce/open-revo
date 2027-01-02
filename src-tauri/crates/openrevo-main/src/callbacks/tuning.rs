@@ -14,14 +14,17 @@ pub fn register(window: &MainWindow, ui_weak: slint::Weak<MainWindow>) {
     window.on_tuning_select_preset(move |id| {
         ipc::send_action_to_host("tuning_select_preset", serde_json::json!({ "id": id.as_str() }));
     });
+    window.on_tuning_change_power_overlay(move |overlay| {
+        ipc::send_action_to_host("tuning_change_power_overlay", serde_json::json!({ "overlay": overlay.as_str() }));
+    });
     window.on_tuning_create_preset(move || {
         ipc::send_action_to_host("tuning_create_preset", serde_json::json!({}));
     });
     window.on_tuning_reset_preset(move || {
         ipc::send_action_to_host("tuning_reset_preset", serde_json::json!({}));
     });
-    window.on_tuning_rename_preset(move || {
-        ipc::send_action_to_host("tuning_rename_preset", serde_json::json!({}));
+    window.on_tuning_rename_preset(move |new_name| {
+        ipc::send_action_to_host("tuning_rename_preset", serde_json::json!({ "new_name": new_name.as_str() }));
     });
     window.on_tuning_export_preset(move || {
         ipc::send_action_to_host("tuning_export_preset", serde_json::json!({}));

@@ -95,6 +95,8 @@ pub struct AppConfig {
     #[serde(default)]
     pub fn_lock_enabled: bool,
     #[serde(default)]
+    pub copilot_key_to_menu: Option<bool>,
+    #[serde(default)]
     pub wifi_adapter_name: String,
     #[serde(default)]
     pub takeover_oem: bool,
@@ -232,6 +234,10 @@ pub struct AppConfig {
     #[serde(default)]
     pub theme_mode: u8,
 
+    // Interface Locale ("zh-CN", "en-US", or external pack code)
+    #[serde(default = "default_locale")]
+    pub locale: String,
+
     // Custom Performance Tuning & Fan Strategy (Decoupled into %APPDATA%\OpenRevo\profiles\*.json)
     #[serde(skip_serializing, default)]
     pub custom_profile: CustomProfileConfig,
@@ -342,6 +348,8 @@ pub struct CustomProfileConfig {
     pub gpu_fan_curve: Vec<FanCurvePoint>,
     #[serde(default)]
     pub fan_curve_linked: bool,     // Sync CPU and GPU fan curves together
+    #[serde(default = "default_windows_power_overlay")]
+    pub windows_power_overlay: String, // "best_performance" | "balanced"
 }
 
 impl Default for CustomProfileConfig {
@@ -367,9 +375,12 @@ impl Default for CustomProfileConfig {
             cpu_fan_curve: default_fan_curve(),
             gpu_fan_curve: default_fan_curve(),
             fan_curve_linked: false,
+            windows_power_overlay: default_windows_power_overlay(),
         }
     }
 }
+
+fn default_windows_power_overlay() -> String { "best_performance".to_string() }
 
 fn default_fan_ramp_speed_ms() -> u16 { 300 }
 fn default_cpu_temp() -> u8 { 95 }
@@ -477,6 +488,7 @@ impl Default for AppConfig {
             osd_scale: default_osd_scale(),
             osd_position: default_osd_position(),
             fn_lock_enabled: false,
+            copilot_key_to_menu: None,
             wifi_adapter_name: String::new(),
             takeover_oem: false,
 
@@ -548,8 +560,13 @@ impl Default for AppConfig {
             active_skin: None,
             active_background: None,
             theme_mode: 0,
+            locale: default_locale(),
         }
     }
+}
+
+fn default_locale() -> String {
+    super::i18n::detect_system_locale()
 }
 
 fn default_log_level() -> u8 {
@@ -933,6 +950,7 @@ pub fn get_default_builtin_presets() -> Vec<CustomProfilePreset> {
                     FanCurvePoint { temp: 95, duty: 90 },
                 ],
                 fan_curve_linked: fan_linked,
+                windows_power_overlay: "best_performance".to_string(),
             },
         },
         CustomProfilePreset {
@@ -962,6 +980,7 @@ pub fn get_default_builtin_presets() -> Vec<CustomProfilePreset> {
                 cpu_fan_curve: default_fan_curve(),
                 gpu_fan_curve: default_fan_curve(),
                 fan_curve_linked: fan_linked,
+                windows_power_overlay: "best_performance".to_string(),
             },
         },
         CustomProfilePreset {
@@ -1009,6 +1028,7 @@ pub fn get_default_builtin_presets() -> Vec<CustomProfilePreset> {
                     FanCurvePoint { temp: 95, duty: 80 },
                 ],
                 fan_curve_linked: fan_linked,
+                windows_power_overlay: "balanced".to_string(),
             },
         },
         CustomProfilePreset {
@@ -1056,6 +1076,7 @@ pub fn get_default_builtin_presets() -> Vec<CustomProfilePreset> {
                     FanCurvePoint { temp: 95, duty: 100 },
                 ],
                 fan_curve_linked: fan_linked,
+                windows_power_overlay: "best_performance".to_string(),
             },
         },
     ]
@@ -1628,5 +1649,14 @@ mod regression_tests {
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
         fs::remove_file(path).unwrap();
         fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn copilot_key_to_menu_defaults_to_none_for_existing_configs() {
+        let cfg: AppConfig = serde_json::from_str("{}").unwrap();
+        assert_eq!(cfg.copilot_key_to_menu, None);
+
+        let cfg_on: AppConfig = serde_json::from_str(r#"{"copilot_key_to_menu": true}"#).unwrap();
+        assert_eq!(cfg_on.copilot_key_to_menu, Some(true));
     }
 }

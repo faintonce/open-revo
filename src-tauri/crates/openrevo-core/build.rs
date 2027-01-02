@@ -225,6 +225,7 @@ pub mod ec {
     pub const ADDR_SECOND_FAN_RPM_B2: u16 = 0;
     pub const ADDR_AC_RECOVERY: u16 = 0;
     pub const ADDR_CAMERA_CUTOFF: u16 = 0;
+    pub const ADDR_COPILOT_KEY: u16 = 0;
     pub const ADDR_FN_LOCK: u16 = 0;
     pub const ADDR_BACKLIGHT_WHITE: u16 = 0;
     pub const ADDR_AP_BIOS_BYTE: u16 = 0;
@@ -303,6 +304,11 @@ pub mod ec {
     pub const ADDR_MYFAN2_L3_DEFAULT: u16 = 0;
     pub const ADDR_MYFAN2_L4_DEFAULT: u16 = 0;
     pub const ADDR_MYFAN2_L5_DEFAULT: u16 = 0;
+    pub const ADDR_ADAPTER_WATTS: u16 = 0;
+    pub const ADDR_ADAPTER_WATTS_ALT: u16 = 0;
+    pub const ADDR_ADAPTER_RATED_WATTS: u16 = 0;
+    pub const ADDR_BATTERY_CYCLE_LOW: u16 = 0;
+    pub const ADDR_BATTERY_CYCLE_HIGH: u16 = 0;
 }
 
 pub mod mask {
@@ -324,6 +330,8 @@ pub mod mask {
     pub const TOUCHPAD_BITMASK: u8 = 0x08;
     pub const AC_RECOVERY_BITMASK: u8 = 0x08;
     pub const CAMERA_CUTOFF_BITMASK: u8 = 0x08;
+    pub const COPILOT_KEY_BITMASK: u8 = 0x04;
+    pub const COPILOT_KEY_SUPPORT_BITMASK: u8 = 0x01;
     pub const MASK_QKEY_WHITE_AC_RECOVERY: u8 = 0x80;
     pub const MASK_QKEY_WHITE_CAMERA_CUTOFF: u8 = 0x40;
     pub const MASK_LIQUID_COOLING_SUPPORT: u8 = 0x80;
@@ -344,6 +352,8 @@ pub mod mask {
     pub const BLD_BAT_CMD_BATTERY: u8 = 0x10;
     pub const BLD_BAT_RESULT_SUCCESS: u8 = 0x55;
     pub const MASK_LOCAL_DIMMING_SUPPORT: u8 = 0x01;
+    pub const MASK_ADAPTER_ROUND: u8 = 0x01;
+    pub const MASK_ADAPTER_TYPEC: u8 = 0x06;
 }
 
 pub mod driver {

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Palette, Sliders } from 'lucide-react';
 import { DisplayTuningState } from '../../types/hardware';
+import { trText, useI18n } from '../../i18n/I18nContext';
 
 export interface DisplayColorTuningProps {
   tuningState: DisplayTuningState | null;
@@ -17,6 +18,7 @@ export const DisplayColorTuning: React.FC<DisplayColorTuningProps> = ({
   onToggle,
   onOpenModal,
 }) => {
+  useI18n();
   const enabled = !!tuningState?.enabled;
 
   return (
@@ -49,13 +51,11 @@ export const DisplayColorTuning: React.FC<DisplayColorTuningProps> = ({
           <Palette className={`w-4 h-4 ${enabled ? 'text-pink-400' : 'text-slate-400'}`} />
         </div>
         <div>
-          <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
-            屏幕色彩增强 (Display Tuning)
-          </div>
+          <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-primary)' }}> {trText('屏幕色彩增强 (Display Tuning)')} </div>
           <div style={{ fontSize: '10.5px', color: 'var(--text-dim)' }}>
             {enabled
               ? `当前方案：${tuningState!.active_preset.name}`
-              : '当前状态：已关闭 (原厂直出)'}
+              : trText('当前状态：已关闭 (原厂直出)')}
           </div>
         </div>
       </div>
@@ -75,7 +75,7 @@ export const DisplayColorTuning: React.FC<DisplayColorTuningProps> = ({
             title="打开全屏沉浸式调色控制面板"
           >
             <Sliders size={13} />
-            <span>调色控制</span>
+            <span>{trText('调色控制')}</span>
           </button>
         )}
 
@@ -97,7 +97,7 @@ export const DisplayColorTuning: React.FC<DisplayColorTuningProps> = ({
             boxShadow: enabled ? '0 0 10px rgba(236, 72, 153, 0.5)' : 'none',
             flexShrink: 0,
           }}
-          title={enabled ? '点击关闭色彩增强' : '点击开启色彩增强'}
+          title={enabled ? trText('点击关闭色彩增强') : trText('点击开启色彩增强')}
         >
           <div
             style={{

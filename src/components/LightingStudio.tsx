@@ -23,12 +23,14 @@ import { LightbarView } from './lighting/LightbarView';
 import { AmbientLightingView } from './lighting/AmbientLightingView';
 import { LogoLightingView } from './lighting/LogoLightingView';
 import { LightingTopologyOverrideModal } from './lighting/LightingTopologyOverrideModal';
+import { trText, useI18n } from '../i18n/I18nContext';
 
 interface LightingStudioProps {
   supportFlags?: HardwareSupportFlags;
 }
 
 export const LightingStudio: React.FC<LightingStudioProps> = ({ supportFlags }) => {
+  useI18n();
   const [subTab, setSubTab] = useState<'keyboard' | 'lightbar' | 'ambient' | 'logo'>('keyboard');
   const [kbHwInfo, setKbHwInfo] = useState<KeyboardHardwareInfo | null>(null);
 
@@ -150,11 +152,18 @@ export const LightingStudio: React.FC<LightingStudioProps> = ({ supportFlags }) 
       }
     });
 
+    const unlistenTopologyPromise = listen('lighting://topology_rehashed', () => {
+      if (mounted) {
+        refreshHardwareAndLighting();
+      }
+    });
+
     return () => {
       mounted = false;
       unlistenPromise.then((unsub) => unsub());
       unlistenBrightnessPromise.then((unsub) => unsub());
       unlistenHwPromise.then((unsub) => unsub());
+      unlistenTopologyPromise.then((unsub) => unsub());
     };
   }, []);
 
@@ -370,7 +379,7 @@ export const LightingStudio: React.FC<LightingStudioProps> = ({ supportFlags }) 
             }}
           >
             <Keyboard className="w-4 h-4" style={{ color: 'var(--color-brand)' }} />
-            <span>键盘背光</span>
+            <span>{trText('键盘背光')}</span>
           </button>
 
           {Boolean(kbHwInfo?.has_front_lightbar || kbHwInfo?.has_ite7001) && (
@@ -395,7 +404,7 @@ export const LightingStudio: React.FC<LightingStudioProps> = ({ supportFlags }) 
               }}
             >
               <Zap className="w-4 h-4" style={{ color: 'var(--status-info)' }} />
-              <span>海岸灯条</span>
+              <span>{trText('海岸灯条')}</span>
             </button>
           )}
 
@@ -421,7 +430,7 @@ export const LightingStudio: React.FC<LightingStudioProps> = ({ supportFlags }) 
               }}
             >
               <Wind className="w-4 h-4" style={{ color: 'var(--status-info)' }} />
-              <span>氛围灯条</span>
+              <span>{trText('氛围灯条')}</span>
             </button>
           )}
 
@@ -447,7 +456,7 @@ export const LightingStudio: React.FC<LightingStudioProps> = ({ supportFlags }) 
               }}
             >
               <Sparkles className="w-4 h-4" style={{ color: 'var(--color-beast)' }} />
-              <span>A面 LOGO</span>
+              <span>{trText('A面 LOGO')}</span>
             </button>
           )}
         </div>
@@ -468,7 +477,7 @@ export const LightingStudio: React.FC<LightingStudioProps> = ({ supportFlags }) 
           }}
         >
           <Clock className="w-3.5 h-3.5" style={{ color: 'var(--color-brand)' }} />
-          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>闲置熄灯:</span>
+          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{trText('闲置熄灯:')}</span>
           <select
             value={lighting.sleep_minutes}
             onChange={(e) => sendTimeout(Number(e.target.value))}
@@ -520,13 +529,13 @@ export const LightingStudio: React.FC<LightingStudioProps> = ({ supportFlags }) 
             }}
           >
             <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--color-brand)' }} />
-            <span>迎宾仪式</span>
+            <span>{trText('迎宾仪式')}</span>
           </div>
 
           <button
             type="button"
             onClick={handleToggleCeremony}
-            title="开机启动或休眠唤醒时，自动上演全域硬件协同迎宾灯效秀（全机型自适应）"
+            title={trText(trText("开机启动或休眠唤醒时，自动上演全域硬件协同迎宾灯效秀（全机型自适应）"))}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -553,14 +562,14 @@ export const LightingStudio: React.FC<LightingStudioProps> = ({ supportFlags }) 
                 boxShadow: (lighting.ceremony_enabled ?? true) ? '0 0 8px var(--color-brand)' : 'none',
               }}
             />
-            <span>{(lighting.ceremony_enabled ?? true) ? '已启用' : '已停用'}</span>
+            <span>{(lighting.ceremony_enabled ?? true) ? trText('已启用') : trText('已停用')}</span>
           </button>
 
           <button
             type="button"
             onClick={handleTriggerWelcome}
             disabled={isApplying}
-            title="立即触发一次全矩阵迎宾仪式灯效演示"
+            title={trText(trText("立即触发一次全矩阵迎宾仪式灯效演示"))}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -580,7 +589,7 @@ export const LightingStudio: React.FC<LightingStudioProps> = ({ supportFlags }) 
             }}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>{isApplying ? '演示中...' : '预览全域仪式'}</span>
+            <span>{isApplying ? trText('演示中...') : trText('预览全域仪式')}</span>
           </button>
         </div>
 
@@ -589,7 +598,7 @@ export const LightingStudio: React.FC<LightingStudioProps> = ({ supportFlags }) 
           <button
             type="button"
             onClick={handleSaveAsStartup}
-            title="将当前调好的各项灯效设定为系统开机及唤醒恢复的默认底色"
+            title={trText(trText("将当前调好的各项灯效设定为系统开机及唤醒恢复的默认底色"))}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -608,13 +617,13 @@ export const LightingStudio: React.FC<LightingStudioProps> = ({ supportFlags }) 
             }}
           >
             {saveSuccess ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--status-ok)' }} /> : <Save className="w-3.5 h-3.5" />}
-            <span>{saveSuccess ? '已设为开机默认' : '设为默认'}</span>
+            <span>{saveSuccess ? trText('已设为开机默认') : trText('设为默认')}</span>
           </button>
 
           <button
             type="button"
             onClick={handleResetDefaults}
-            title="恢复当前设备出厂默认灯效设置"
+            title={trText(trText("恢复当前设备出厂默认灯效设置"))}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -632,13 +641,13 @@ export const LightingStudio: React.FC<LightingStudioProps> = ({ supportFlags }) 
             }}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>恢复默认</span>
+            <span>{trText('恢复默认')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setIsTopologyModalOpen(true)}
-            title="手动纠正模具与物理灯效硬件设备拓扑映射（如单区误判为4区、或开启漏检外设）"
+            title={trText(trText("手动纠正模具与物理灯效硬件设备拓扑映射（如单区误判为4区、或开启漏检外设）"))}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -657,7 +666,7 @@ export const LightingStudio: React.FC<LightingStudioProps> = ({ supportFlags }) 
             }}
           >
             <Cpu className="w-3.5 h-3.5" />
-            <span>硬件纠偏</span>
+            <span>{trText('硬件纠偏')}</span>
           </button>
         </div>
       </div>

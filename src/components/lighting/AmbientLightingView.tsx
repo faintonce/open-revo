@@ -7,6 +7,7 @@ import {
 } from './lightingConstants';
 import { LightHeaderBanner } from './LightHeaderBanner';
 import { LightColorRow } from './LightColorRow';
+import { trText, useI18n } from '../../i18n/I18nContext';
 
 interface AmbientLightingViewProps {
   lighting: LightingState;
@@ -19,15 +20,16 @@ export const AmbientLightingView: React.FC<AmbientLightingViewProps> = ({
   kbHwInfo,
   sendHinge,
 }) => {
+  useI18n();
   const isHingeSupported = Boolean(kbHwInfo && kbHwInfo.has_hinge);
 
   return (
     <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       <LightHeaderBanner
         title="机身尾部氛围灯 (Rear Vent & Hinge Ambient Light)"
-        badgeText={kbHwInfo?.has_ite7000 ? 'ITE Hinge 控制器 (048D:7000)' : '转轴氛围流光硬件'}
+        badgeText={kbHwInfo?.has_ite7000 ? trText('ITE Hinge 控制器 (048D:7000)') : trText('转轴氛围流光硬件')}
         badgeVariant="info"
-        description="机身尾部双出风口与转轴氛围流光灯，支持双模波浪、律动呼吸与极速流星"
+        description={trText("机身尾部双出风口与转轴氛围流光灯，支持双模波浪、律动呼吸与极速流星")}
         enabled={lighting.hinge_enabled}
         onToggle={() => sendHinge({ hinge_enabled: !lighting.hinge_enabled })}
         disabled={!isHingeSupported}
@@ -35,9 +37,7 @@ export const AmbientLightingView: React.FC<AmbientLightingViewProps> = ({
       />
 
       <div>
-        <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '8px', fontWeight: 600 }}>
-          氛围灯效模式 (Ambient Modes)
-        </div>
+        <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '8px', fontWeight: 600 }}> {trText('氛围灯效模式 (Ambient Modes)')} </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '10px' }}>
           {LIGHTBAR_MODES.map((m) => {
             const isActive = lighting.hinge_effect === m.id;
@@ -55,7 +55,7 @@ export const AmbientLightingView: React.FC<AmbientLightingViewProps> = ({
                 }}
               >
                 <div style={{ fontSize: '13px', fontWeight: 700, color: isActive ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-                  {m.name}
+                  {trText(m.name)}
                 </div>
                 <div style={{ fontSize: '10px', color: 'var(--text-dim)', marginTop: '2px' }}>{m.desc}</div>
               </button>
@@ -75,11 +75,9 @@ export const AmbientLightingView: React.FC<AmbientLightingViewProps> = ({
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--text-secondary)' }}>
-              <Sun className="w-3.5 h-3.5" style={{ color: 'var(--status-warn)' }} />
-              氛围灯亮度
-            </span>
+              <Sun className="w-3.5 h-3.5" style={{ color: 'var(--status-warn)' }} /> {trText('氛围灯亮度')} </span>
             <span style={{ color: 'var(--status-info)', fontWeight: 700 }}>
-              {lighting.hinge_brightness === 0 ? '关闭 (0)' : `${lighting.hinge_brightness} 档`}
+              {lighting.hinge_brightness === 0 ? trText('关闭 (0)') : `${lighting.hinge_brightness} 档`}
             </span>
           </div>
           <input
@@ -96,9 +94,7 @@ export const AmbientLightingView: React.FC<AmbientLightingViewProps> = ({
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--text-secondary)' }}>
-              <Zap className="w-3.5 h-3.5" style={{ color: 'var(--status-info)' }} />
-              流动速度
-            </span>
+              <Zap className="w-3.5 h-3.5" style={{ color: 'var(--status-info)' }} /> {trText('流动速度')} </span>
             <span style={{ color: 'var(--status-info)', fontWeight: 700 }}>{lighting.hinge_speed + 1} 档</span>
           </div>
           <input

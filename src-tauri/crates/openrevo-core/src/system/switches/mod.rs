@@ -145,6 +145,8 @@ pub struct QuickSwitchesState {
     pub osd: bool,
     pub win_key: bool,
     pub fn_lock: bool,
+    #[serde(default)]
+    pub copilot_key: bool,
     pub keep_awake: bool,
 }
 
@@ -207,6 +209,16 @@ pub fn get_switches_state() -> QuickSwitchesState {
             }
         }
 
+        // 3b. Copilot Key -> Menu Key restore (only when explicitly configured on supported hardware)
+        if let Some(target_menu) = cfg.copilot_key_to_menu {
+            if crate::driver::wmi_ec::get_hardware_support_flags().has_copilot_key {
+                match crate::driver::wmi_ec::set_copilot_key_menu_mode_hw(target_menu) {
+                    Ok(actual) => crate::log_info!("DEVICE_SWITCH", "First-run restored Copilot key mode to EC: to_menu={}", actual),
+                    Err(e) => crate::log_warn!("DEVICE_SWITCH", "First-run Copilot key restore skipped: {}", e),
+                }
+            }
+        }
+
         // 4. Keep Awake restore
         if cfg.keep_awake_enabled {
             set_keep_awake(true);
@@ -253,6 +265,10 @@ pub fn get_switches_state() -> QuickSwitchesState {
     } else {
         cfg.fn_lock_enabled
     };
+
+    // 1b. Read real-time Copilot-to-Menu mode from EC on supported hardware
+    let copilot_key_active = crate::driver::wmi_ec::is_copilot_key_menu_mode_hw()
+        .unwrap_or_else(|| cfg.copilot_key_to_menu.unwrap_or(false));
 
     // 2. Read real-time Win key lock state
     let win_key_active = if let Some(val) = crate::driver::wmi_ec::wmi_read_ec(crate::driver::wmi_ec::ADDR_STATUS_BYTE) {
@@ -323,6 +339,7 @@ pub fn get_switches_state() -> QuickSwitchesState {
         osd: cfg.osd_enabled,
         win_key: win_key_active,
         fn_lock: fn_lock_active,
+        copilot_key: copilot_key_active,
         keep_awake: keep_awake_active,
     }
 }
@@ -453,6 +470,11 @@ pub fn set_switch(switch_name: &str, enable: bool) -> Result<bool, String> {
                 crate::log_info!("DEVICE_SWITCH", "FnLock toggled to {}: mode=0x{:02X}", enable, new_val);
             }
             cfg.fn_lock_enabled = enable;
+        }
+        "copilot_key" => {
+            let actual = crate::driver::wmi_ec::set_copilot_key_menu_mode_hw(enable)?;
+            cfg.copilot_key_to_menu = Some(actual);
+            crate::log_info!("DEVICE_SWITCH", "Copilot key toggled to to_menu={}", actual);
         }
         "osd" => {
             cfg.osd_enabled = enable;

@@ -1,25 +1,31 @@
 // 供电输入信息：
 //   - 适配器类型与额定功率：EC 供电类型字节 + 适配器额定功率编码
-//   - 适配器实时瓦数：EC 适配器瓦数寄存器（0x7CD 为主、0x7CE 兜底）
+//   - 适配器实时瓦数：EC 适配器瓦数寄存器（ADDR_ADAPTER_WATTS 为主、ADDR_ADAPTER_WATTS_ALT 兜底）
 //   - 电池充放功率：Windows 电池设备 IOCTL（BATTERY_QUERY_TAG / BATTERY_QUERY_STATUS），
 //     拿不到速率时退回 NtPowerInformation SystemBatteryState
 //   - 电池循环次数：EC 循环计数高低字节 → 电池信息 IOCTL → 电源报告兜底
 //
 // 只读实现，不写 EC / 不写 ACPI。
 use crate::driver::wmi_ec;
+use crate::hal::vault::battery::{
+    IOCTL_BATTERY_QUERY_INFORMATION, IOCTL_BATTERY_QUERY_STATUS, IOCTL_BATTERY_QUERY_TAG,
+};
 
-const IOCTL_BATTERY_QUERY_INFORMATION: u32 = 0x294044;
+#[cfg(target_os = "windows")]
 const BATTERY_INFORMATION_LEVEL: u32 = 0;
-const FILE_DEVICE_BATTERY: u32 = 0x29;
-const IOCTL_BATTERY_QUERY_TAG_CODE: u32 = (FILE_DEVICE_BATTERY << 16) | (0x10 << 2) | 1;
-const IOCTL_BATTERY_QUERY_STATUS_CODE: u32 = (FILE_DEVICE_BATTERY << 16) | (0x13 << 2) | 1;
-
-const GENERIC_READ_WRITE: u32 = 0xC0000000;
+#[cfg(target_os = "windows")]
+const GENERIC_READ: u32 = 0x80000000;
+#[cfg(target_os = "windows")]
 const FILE_SHARE_READ_WRITE: u32 = 0x00000003;
+#[cfg(target_os = "windows")]
 const OPEN_EXISTING: u32 = 3;
+#[cfg(target_os = "windows")]
 const DIGCF_PRESENT: u32 = 0x00000002;
+#[cfg(target_os = "windows")]
 const DIGCF_DEVICEINTERFACE: u32 = 0x00000010;
+#[cfg(target_os = "windows")]
 const BATTERY_UNKNOWN_CAPACITY: u32 = 0xFFFFFFFF;
+#[cfg(target_os = "windows")]
 const BATTERY_UNKNOWN_RATE: i32 = i32::MIN;
 
 #[repr(C)]
@@ -96,6 +102,7 @@ struct BatteryInformation {
 
 // 这些 Win32 符号在本 crate 其它模块里已有等价声明（签名写法略有差异），这里按本文件的
 // ABI 需要单独声明，屏蔽跨模块声明冲突提示。
+#[cfg(target_os = "windows")]
 #[allow(clashing_extern_declarations)]
 #[link(name = "setupapi")]
 extern "system" {
@@ -123,6 +130,7 @@ extern "system" {
     fn SetupDiDestroyDeviceInfoList(device_info_set: *mut core::ffi::c_void) -> i32;
 }
 
+#[cfg(target_os = "windows")]
 #[allow(clashing_extern_declarations)]
 #[link(name = "kernel32")]
 extern "system" {
@@ -151,6 +159,7 @@ extern "system" {
     fn bat_CloseHandle(handle: isize) -> i32;
 }
 
+#[cfg(target_os = "windows")]
 #[link(name = "powrprof")]
 extern "system" {
     fn CallNtPowerInformation(
@@ -168,8 +177,8 @@ pub fn read_adapter_type() -> String {
         Some(v) => v,
         None => return "未知".to_string(),
     };
-    let has_round = (raw & (wmi_ec::MASK_ADAPTER_ROUND as u8)) != 0;
-    let has_type_c = (raw & (wmi_ec::MASK_ADAPTER_TYPEC as u8)) != 0;
+    let has_round = (raw & wmi_ec::MASK_ADAPTER_ROUND) != 0;
+    let has_type_c = (raw & wmi_ec::MASK_ADAPTER_TYPEC) != 0;
     match (has_round, has_type_c) {
         (true, true) => "圆口+Type-C".to_string(),
         (true, false) => "圆口".to_string(),
@@ -213,11 +222,11 @@ pub fn read_adapter_rated_watts() -> Option<u16> {
     }
 }
 
-/// 连续读 3 次（间隔 100ms），取一致值；值 > 0 才算有效。
+/// 连续读 3 次（间隔 100ms，末次不等待），取一致值；值 > 0 才算有效。
 fn read_stable_watts(addr: u16) -> Option<u16> {
     let mut last: i32 = -1;
     let mut same = 0;
-    for _ in 0..3 {
+    for i in 0..3 {
         let value = wmi_ec::wmi_read_ec(addr).map(|v| v as i32).unwrap_or(-1);
         if value == last {
             same += 1;
@@ -225,16 +234,17 @@ fn read_stable_watts(addr: u16) -> Option<u16> {
             last = value;
             same = 1;
         }
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        if same >= 2 && last > 0 {
+            return Some(last as u16);
+        }
+        if i < 2 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
     }
-    if same >= 2 && last > 0 {
-        Some(last as u16)
-    } else {
-        None
-    }
+    None
 }
 
-/// 适配器瓦数（W）：0x7CD 为主，读不到再读 0x7CE；结果缓存 1.5 秒避免每次轮询都阻塞。
+/// 适配器瓦数（W）：ADDR_ADAPTER_WATTS 为主，读不到再读 ADDR_ADAPTER_WATTS_ALT；结果缓存 1.5 秒。
 pub fn read_adapter_watts() -> Option<u16> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<(std::time::Instant, Option<u16>)>> =
         std::sync::OnceLock::new();
@@ -254,6 +264,7 @@ pub fn read_adapter_watts() -> Option<u16> {
     watts
 }
 
+#[cfg(target_os = "windows")]
 fn battery_device_paths() -> Vec<Vec<u16>> {
     let mut paths = Vec::new();
     unsafe {
@@ -296,12 +307,19 @@ fn battery_device_paths() -> Vec<Vec<u16>> {
                 &mut required,
                 core::ptr::null_mut(),
             );
-            if required == 0 {
+            let min_size = core::mem::size_of::<SpDeviceInterfaceDetailData>() as u32;
+            if required < min_size {
                 continue;
             }
-            let mut buffer = vec![0u8; required as usize];
+            // Allocate u32-aligned backing storage to satisfy SpDeviceInterfaceDetailData alignment.
+            let words = (required as usize).div_ceil(core::mem::size_of::<u32>());
+            let mut buffer = vec![0u32; words];
             let detail = buffer.as_mut_ptr() as *mut SpDeviceInterfaceDetailData;
-            (*detail).cb_size = core::mem::size_of::<SpDeviceInterfaceDetailData>() as u32;
+            #[cfg(target_pointer_width = "64")]
+            let detail_cb_size: u32 = 8;
+            #[cfg(target_pointer_width = "32")]
+            let detail_cb_size: u32 = 6;
+            (*detail).cb_size = detail_cb_size;
             if SetupDiGetDeviceInterfaceDetailW(
                 info_set,
                 &mut did,
@@ -313,10 +331,19 @@ fn battery_device_paths() -> Vec<Vec<u16>> {
             {
                 continue;
             }
+            let header_bytes = core::mem::offset_of!(SpDeviceInterfaceDetailData, device_path);
+            let avail_u16 = (required as usize).saturating_sub(header_bytes) / core::mem::size_of::<u16>();
+            let max_u16 = avail_u16.min(512);
+            if max_u16 == 0 {
+                continue;
+            }
             let path_ptr = (*detail).device_path.as_ptr();
             let mut len = 0usize;
-            while len < 512 && *path_ptr.add(len) != 0 {
+            while len < max_u16 && *path_ptr.add(len) != 0 {
                 len += 1;
+            }
+            if len == max_u16 {
+                continue;
             }
             paths.push(std::slice::from_raw_parts(path_ptr, len + 1).to_vec());
         }
@@ -344,7 +371,8 @@ struct SystemBatteryState {
     default_alert2: u32,
 }
 
-/// 通过 SystemBatteryState 读取当前充放功率（mW，充电为正）。
+/// 通过 SystemBatteryState 读取当前充放功率（mW，充电为正、放电为负）。
+#[cfg(target_os = "windows")]
 fn read_rate_via_nt_power_information() -> Option<f32> {
     const SYSTEM_BATTERY_STATE_LEVEL: u32 = 5;
     let mut state = SystemBatteryState::default();
@@ -358,22 +386,20 @@ fn read_rate_via_nt_power_information() -> Option<f32> {
             size,
         )
     };
-    if status != 0 || state.battery_present == 0 {
+    if status != 0 || state.battery_present == 0 || state.rate == BATTERY_UNKNOWN_RATE {
         return None;
     }
-    if state.rate > 0 {
-        return Some(((state.rate as f32 / 1000.0) * 10.0).round() / 10.0);
-    }
-    Some(0.0)
+    Some(((state.rate as f32 / 1000.0) * 10.0).round() / 10.0)
 }
 
-/// 读电池当前充放功率（W）。只返回充电时的正值；读不到返回 None。
+/// 读电池当前充放功率（W，充电为正、放电为负）；读不到返回 None。
+#[cfg(target_os = "windows")]
 pub fn read_battery_rate_watts() -> Option<f32> {
     for path in battery_device_paths() {
         unsafe {
             let handle = bat_CreateFileW(
                 path.as_ptr(),
-                GENERIC_READ_WRITE,
+                GENERIC_READ,
                 FILE_SHARE_READ_WRITE,
                 core::ptr::null_mut(),
                 OPEN_EXISTING,
@@ -389,7 +415,7 @@ pub fn read_battery_rate_watts() -> Option<f32> {
             let wait_ms: u32 = 0;
             let tag_ok = bat_DeviceIoControl(
                 handle,
-                IOCTL_BATTERY_QUERY_TAG_CODE,
+                IOCTL_BATTERY_QUERY_TAG,
                 &wait_ms as *const u32 as *const core::ffi::c_void,
                 4,
                 &mut tag as *mut u32 as *mut core::ffi::c_void,
@@ -409,7 +435,7 @@ pub fn read_battery_rate_watts() -> Option<f32> {
                 let mut status = BatteryStatus::default();
                 let status_ok = bat_DeviceIoControl(
                     handle,
-                    IOCTL_BATTERY_QUERY_STATUS_CODE,
+                    IOCTL_BATTERY_QUERY_STATUS,
                     &wait as *const BatteryWaitStatus as *const core::ffi::c_void,
                     core::mem::size_of::<BatteryWaitStatus>() as u32,
                     &mut status as *mut BatteryStatus as *mut core::ffi::c_void,
@@ -421,9 +447,7 @@ pub fn read_battery_rate_watts() -> Option<f32> {
                 if status_ok && status.rate != BATTERY_UNKNOWN_RATE {
                     // Rate 单位毫瓦；充电为正、放电为负，保留 1 位小数
                     let watts = status.rate as f32 / 1000.0;
-                    if watts > 0.0 {
-                        return Some((watts * 10.0).round() / 10.0);
-                    }
+                    return Some((watts * 10.0).round() / 10.0);
                 }
                 continue;
             }
@@ -433,10 +457,23 @@ pub fn read_battery_rate_watts() -> Option<f32> {
     read_rate_via_nt_power_information()
 }
 
-/// 读电池循环次数：优先 EC 循环计数，读不到/为 0 时用电池 IOCTL 与电源报告兜底（仅一次，缓存）。
+#[cfg(not(target_os = "windows"))]
+pub fn read_battery_rate_watts() -> Option<f32> {
+    None
+}
+
+/// 读电池循环次数：优先 EC 循环计数，读不到时用电池 IOCTL 与电源报告兜底。
+/// 成功读到结果后缓存；失败不永久锁死 `None`，避免首次驱动未就绪导致整个会话无读数。
 pub fn read_battery_cycle_count() -> Option<u32> {
-    static CACHE: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
-    *CACHE.get_or_init(|| {
+    static CACHE: std::sync::Mutex<Option<u32>> = std::sync::Mutex::new(None);
+    {
+        let guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(cached) = *guard {
+            return Some(cached);
+        }
+    }
+
+    let found = (|| {
         // EC ADDR_BATTERY_CYCLE_LOW 低字节 / ADDR_BATTERY_CYCLE_HIGH 高字节
         if let Some(low) = wmi_ec::wmi_read_ec(wmi_ec::ADDR_BATTERY_CYCLE_LOW) {
             let high = wmi_ec::wmi_read_ec(wmi_ec::ADDR_BATTERY_CYCLE_HIGH).unwrap_or(0);
@@ -446,16 +483,25 @@ pub fn read_battery_cycle_count() -> Option<u32> {
             }
         }
         if let Some(c) = ioctl_battery_cycle_count() {
-            if c > 0 {
+            if c < 100_000 {
                 return Some(c);
             }
         }
         powercfg_battery_cycle_count()
-    })
+    })();
+
+    if let Some(val) = found {
+        let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        *guard = Some(val);
+    }
+    found
 }
 
 fn powercfg_battery_cycle_count() -> Option<u32> {
-    let tmp = std::env::temp_dir().join("openrevo-battery-report.xml");
+    let tmp = std::env::temp_dir().join(format!(
+        "openrevo-battery-report-{}.xml",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&tmp);
     let mut cmd = std::process::Command::new("powercfg");
     cmd.args([
@@ -515,12 +561,13 @@ fn powercfg_battery_cycle_count() -> Option<u32> {
 }
 
 /// 读电池循环次数（Windows 电池信息 IOCTL）。
+#[cfg(target_os = "windows")]
 fn ioctl_battery_cycle_count() -> Option<u32> {
     for path in battery_device_paths() {
         unsafe {
             let handle = bat_CreateFileW(
                 path.as_ptr(),
-                GENERIC_READ_WRITE,
+                GENERIC_READ,
                 FILE_SHARE_READ_WRITE,
                 core::ptr::null_mut(),
                 OPEN_EXISTING,
@@ -535,7 +582,7 @@ fn ioctl_battery_cycle_count() -> Option<u32> {
             let wait_ms: u32 = 0;
             let tag_ok = bat_DeviceIoControl(
                 handle,
-                IOCTL_BATTERY_QUERY_TAG_CODE,
+                IOCTL_BATTERY_QUERY_TAG,
                 &wait_ms as *const u32 as *const core::ffi::c_void,
                 4,
                 &mut tag as *mut u32 as *mut core::ffi::c_void,
@@ -572,6 +619,11 @@ fn ioctl_battery_cycle_count() -> Option<u32> {
     None
 }
 
+#[cfg(not(target_os = "windows"))]
+fn ioctl_battery_cycle_count() -> Option<u32> {
+    None
+}
+
 /// 汇总供电输入信息
 #[derive(Clone, Debug, Default)]
 pub struct PowerInputInfo {
@@ -591,6 +643,7 @@ impl PowerInputInfo {
         };
         match self.adapter_type.as_str() {
             "Type-C" => format!("Type-C适配器 {}W", watts),
+            "圆口+Type-C" => format!("圆口+Type-C {}W", watts),
             "圆口" if watts == 230 => "适配器 230/240W".to_string(),
             "圆口" => format!("适配器 {}W", watts),
             _ => format!("适配器 {}W", watts),
@@ -604,7 +657,7 @@ pub fn read_power_input() -> PowerInputInfo {
     // 此时全部返回未知，由界面回落到原「已连接电源适配器」文案。
     let adapter_type_raw = read_adapter_type();
     // 圆口：瓦数在 ADDR_ADAPTER_RATED_WATTS 的 bit3~6 编码；
-    // Type-C：瓦数直接读 0x7CD / 0x7CE（不同机型位置不同，取非 0）。
+    // Type-C：瓦数直接读 ADDR_ADAPTER_WATTS / ADDR_ADAPTER_WATTS_ALT（不同机型位置不同，取非 0）。
     let mut adapter_type = adapter_type_raw.clone();
     let (adapter_raw, adapter_watts) = if adapter_type_raw.contains("Type-C") {
         let watts = read_adapter_watts();
@@ -612,21 +665,16 @@ pub fn read_power_input() -> PowerInputInfo {
     } else if adapter_type_raw == "圆口" {
         (read_adapter_rated_raw(), read_adapter_rated_watts())
     } else {
-        // 类型未知：能读到 Type-C 瓦数就当 Type-C，否则尝试圆口编码
+        // 类型未知：只采信非 0 的实时 Type-C 瓦数，绝不把未实现机器的 0x00 误认作 330W 圆口适配器。
         let tc_watts = read_adapter_watts();
         if tc_watts.is_some() {
             adapter_type = "Type-C".to_string();
             (read_adapter_raw(), tc_watts)
         } else {
-            (read_adapter_rated_raw(), read_adapter_rated_watts())
+            (None, None)
         }
     };
-    let adapter_known = adapter_type != "未知";
-    let battery_rate_watts = if adapter_known || adapter_watts.is_some() {
-        read_battery_rate_watts()
-    } else {
-        None
-    };
+    let battery_rate_watts = read_battery_rate_watts();
     let battery_cycle_count = read_battery_cycle_count();
 
     // 读数变化时记一条日志，便于实机确认适配器识别是否生效
